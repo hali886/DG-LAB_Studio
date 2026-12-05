@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dglab-studio"
+version = "0.1.0"
+description = "模块化 DG-LAB 设备控制工作台：全协议栈 / 插件 / AI / 波形编辑 / 主题"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "dglab-studio contributors" }]
+dependencies = [
+    "fastapi>=0.110",
+    "uvicorn>=0.27",
+    "websockets>=12",
+    "requests>=2.31",
+    "python-multipart>=0.0.9",
+]
+
+[project.optional-dependencies]
+ble = ["bleak>=0.22"]
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[project.scripts]
+dglab-studio = "dglab_studio.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["dglab_studio*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

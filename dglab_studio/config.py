@@ -1,0 +1,193 @@
+"""配置持久化。
+
+配置保存在 ``userdata/config.json``（已被 .gitignore 忽略），
+敏感值优先从环境变量读取，不写进配置文件。
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import threading
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+USERDATA = ROOT / "userdata"
+CONFIG_PATH = USERDATA / "config.json"
+
+
+def env(name: str, default: str = "") -> str:
+    return os.environ.get(name, default)
+
+
+@dataclass
+class ThemeConfig:
+    """界面主题。所有颜色都是 CSS 变量值，前端直接注入 :root。"""
+
+    preset: str = "aurora"
+    accent: str = "#6c8cff"
+    accent_soft: str = "#8aa2ff"
+    bg: str = "#0b0e17"
+    surface: str = "#141927"
+    surface_alt: str = "#1b2233"
+    text: str = "#eef2ff"
+    text_muted: str = "#8d97b0"
+    danger: str = "#ff5b6e"
+    success: str = "#38d39f"
+    radius: int = 16
+    background_image: str = ""  # /static/user/<file> 或 data: URL
+    background_blur: int = 0
+    background_opacity: float = 0.18
+
+
+@dataclass
+class SafetyConfig:
+    """安全限制，任何控制来源（手动 / AI / 插件）都会经过这里。"""
+
+    max_strength_a: int = 100
+    max_strength_b: int = 100
+    max_step: int = 20           # 单次强度变化上限
+    max_session_minutes: int = 0  # 0 = 不限制
+    require_confirm_above: int = 0  # 0 = 不要求确认
+
+
+@dataclass
+class RelayConfig:
+    host: str = "0.0.0.0"
+    v3_port: int = 9999
+    v4_port: int = 9998
+    enabled: bool = True
+    advertise_host: str = ""     # 二维码里显示的局域网地址，留空自动探测
+    external_v3_url: str = ""    # 连接外部中继时填写
+    external_v4_url: str = ""
+
+
+@dataclass
+class AIConfig:
+    provider: str = "local"      # local | openai
+    base_url: str = ""
+    api_key: str = ""            # 仅内存，不写入 config.json
+    model: str = ""
+    allow_control: bool = True   # 是否允许 AI 真的下发控制指令
+    max_strength: int = 60       # AI 独立上限
+
+
+@dataclass
+class UpdateConfig:
+    repo: str = ""               # owner/repo，为空表示未配置渠道
+    channel: str = "stable"
+    check_on_startup: bool = False  # 默认不检查更新
+    token: str = ""              # 仅内存
+    last_checked: str = ""
+    last_seen_version: str = ""
+
+
+@dataclass
+class AppConfig:
+    theme: ThemeConfig = field(default_factory=ThemeConfig)
+    safety: SafetyConfig = field(default_factory=SafetyConfig)
+    relay: RelayConfig = field(default_factory=RelayConfig)
+    ai: AIConfig = field(default_factory=AIConfig)
+    update: UpdateConfig = field(default_factory=UpdateConfig)
+    default_transport: str = "socket_v4"  # socket_v4 | socket_v3 | ble_v3 | ble_v2 | mock
+    device_address: str = ""
+    v4_slot_id: str = ""
+    active_plugin: str = ""
+    language: str = "zh-CN"
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+class ConfigStore:
+    """线程安全的配置读写。"""
+
+    def __init__(self, path: Path = CONFIG_PATH) -> None:
+        self.path = path
+        self._lock = threading.RLock()
+        self._data = AppConfig()
+        self.load()
+
+    def load(self) -> None:
+        USERDATA.mkdir(parents=True, exist_ok=True)
+        if self.path.exists():
+            try:
+                raw = json.loads(self.path.read_text(encoding="utf-8"))
+                self._data = self._from_dict(raw)
+            except (json.JSONDecodeError, TypeError, ValueError):
+                self._data = AppConfig()
+        self._apply_env()
+
+    def _from_dict(self, raw: dict[str, Any]) -> AppConfig:
+        cfg = AppConfig()
+        sections = {
+            "theme": ThemeConfig, "safety": SafetyConfig, "relay": RelayConfig,
+            "ai": AIConfig, "update": UpdateConfig,
+        }
+        for key, cls in sections.items():
+            value = raw.get(key)
+            if isinstance(value, dict):
+                known = {f for f in cls.__dataclass_fields__}
+                setattr(cfg, key, cls(**{k: v for k, v in value.items() if k in known}))
+        for key in ("default_transport", "device_address", "v4_slot_id",
+                    "active_plugin", "language"):
+            if key in raw:
+                setattr(cfg, key, raw[key])
+        return cfg
+
+    def _apply_env(self) -> None:
+        """敏感值只从环境变量注入，不落盘。"""
+        c = self._data
+        c.ai.base_url = c.ai.base_url or env("DG_STUDIO_AI_BASE_URL")
+        c.ai.api_key = env("DG_STUDIO_AI_API_KEY")
+        c.ai.model = c.ai.model or env("DG_STUDIO_AI_MODEL")
+        c.update.token = env("DG_STUDIO_GITHUB_TOKEN")
+        c.update.repo = c.update.repo or env("DG_STUDIO_UPDATE_REPO")
+        c.update.channel = env("DG_STUDIO_UPDATE_CHANNEL") or c.update.channel
+        c.relay.v3_port = int(env("DG_STUDIO_V3_PORT", str(c.relay.v3_port)))
+        c.relay.v4_port = int(env("DG_STUDIO_V4_PORT", str(c.relay.v4_port)))
+
+    @property
+    def data(self) -> AppConfig:
+        with self._lock:
+            return self._data
+
+    def public_dict(self) -> dict[str, Any]:
+        """返回给前端的配置（剔除密钥）。"""
+        data = self.data.to_dict()
+        data["ai"]["api_key"] = "***" if self.data.ai.api_key else ""
+        data["update"]["token"] = "***" if self.data.update.token else ""
+        data["version"] = __import__("dglab_studio").__version__
+        return data
+
+    def update(self, patch: dict[str, Any]) -> AppConfig:
+        """按节合并局部更新并持久化。"""
+        with self._lock:
+            raw = self._data.to_dict()
+            for key, value in patch.items():
+                if isinstance(value, dict) and isinstance(raw.get(key), dict):
+                    raw[key].update(value)
+                elif key in raw:
+                    raw[key] = value
+            # 前端回传的占位密钥不应覆盖真实值
+            for section, field_name in (("ai", "api_key"), ("update", "token")):
+                if raw.get(section, {}).get(field_name) == "***":
+                    raw[section][field_name] = getattr(self._data, section).__dict__[field_name]
+            self._data = self._from_dict(raw)
+            self._data.ai.api_key = self._data.ai.api_key or env("DG_STUDIO_AI_API_KEY")
+            self._data.update.token = self._data.update.token or env("DG_STUDIO_GITHUB_TOKEN")
+            self.save()
+            return self._data
+
+    def save(self) -> None:
+        USERDATA.mkdir(parents=True, exist_ok=True)
+        raw = self._data.to_dict()
+        # 密钥永不写盘
+        raw["ai"]["api_key"] = ""
+        raw["update"]["token"] = ""
+        self.path.write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+store = ConfigStore()

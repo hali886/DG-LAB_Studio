@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DG-LAB Studio</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div id="bg-layer"></div>
+
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">DG</div>
+      <div class="brand-text"><b>DG-LAB Studio</b><span>模块化控制工作台</span></div>
+    </div>
+    <nav class="nav" id="nav">
+      <button class="nav-item active" data-page="dashboard"><i>◈</i><span>控制台</span></button>
+      <button class="nav-item" data-page="connect"><i>⇄</i><span>连接与协议</span></button>
+      <button class="nav-item" data-page="waveforms"><i>≈</i><span>波形工坊</span></button>
+      <button class="nav-item" data-page="plugins"><i>⊞</i><span>插件管理</span></button>
+      <button class="nav-item" data-page="ai"><i>✦</i><span>AI 助手</span></button>
+      <button class="nav-item" data-page="settings"><i>⚙</i><span>设置与更新</span></button>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="mini-status"><span class="dot" id="foot-dot"></span><span id="foot-text">未连接</span></div>
+      <div class="version">v<span id="app-version">0.1.0</span> · 本地运行</div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="status-pill" id="status-pill"><span class="dot"></span><span id="status-text">未连接设备</span></div>
+        <div class="transport-chip" id="transport-chip">—</div>
+      </div>
+      <div class="topbar-right">
+        <span class="safety-chip" id="safety-chip">安全上限 A100 / B100</span>
+        <button class="btn btn-ghost" id="btn-theme-cycle" title="切换配色">◐ 配色</button>
+        <button class="btn btn-danger" id="btn-estop">■ 急停</button>
+      </div>
+    </header>
+
+    <!-- ============ 控制台 ============ -->
+    <section class="page active" id="page-dashboard">
+      <div class="page-head"><div><h1>控制台</h1><p>手动控制、快捷波形与程序化模式</p></div>
+        <div class="head-actions"><button class="btn btn-ghost" id="btn-refresh">↻ 刷新</button></div></div>
+
+      <div class="grid-2">
+        <div class="card channel-card" id="card-a">
+          <div class="card-top"><h2>通道 A</h2><span class="badge" id="a-playing">空闲</span></div>
+          <div class="channel-body">
+            <div class="dial" id="dial-a"><div class="dial-inner"><strong id="a-value">0</strong><small>/ 200</small></div></div>
+            <div class="channel-controls">
+              <input type="range" id="slider-a" min="0" max="100" value="0" class="slider">
+              <div class="row">
+                <button class="btn" data-adjust="a:-5">−5</button>
+                <button class="btn" data-adjust="a:-1">−1</button>
+                <button class="btn btn-primary" data-adjust="a:1">+1</button>
+                <button class="btn" data-adjust="a:5">+5</button>
+                <button class="btn btn-ghost" data-zero="A">归零</button>
+              </div>
+              <div class="row"><label class="tiny">精确值</label><input type="number" id="exact-a" min="0" max="100" value="0" class="input tiny-input"><button class="btn btn-primary" id="set-a">设置</button></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card channel-card" id="card-b">
+          <div class="card-top"><h2>通道 B</h2><span class="badge" id="b-playing">空闲</span></div>
+          <div class="channel-body">
+            <div class="dial" id="dial-b"><div class="dial-inner"><strong id="b-value">0</strong><small>/ 200</small></div></div>
+            <div class="channel-controls">
+              <input type="range" id="slider-b" min="0" max="100" value="0" class="slider">
+              <div class="row">
+                <button class="btn" data-adjust="b:-5">−5</button>
+                <button class="btn" data-adjust="b:-1">−1</button>
+                <button class="btn btn-primary" data-adjust="b:1">+1</button>
+                <button class="btn" data-adjust="b:5">+5</button>
+                <button class="btn btn-ghost" data-zero="B">归零</button>
+              </div>
+              <div class="row"><label class="tiny">精确值</label><input type="number" id="exact-b" min="0" max="100" value="0" class="input tiny-input"><button class="btn btn-primary" id="set-b">设置</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-top"><h2>波形播放</h2><span class="badge" id="wave-count">0 个波形</span></div>
+          <div class="row wrap">
+            <select id="quick-wave" class="input"></select>
+            <select id="quick-channel" class="input narrow"><option value="A">A 通道</option><option value="B">B 通道</option></select>
+            <label class="check"><input type="checkbox" id="quick-loop"> 循环</label>
+            <button class="btn btn-primary" id="btn-quick-play">▶ 播放</button>
+            <button class="btn" id="btn-quick-clear">清空波形</button>
+          </div>
+          <div class="hint" id="wave-hint">波形可在「波形工坊」里绘制或导入官方 HEX 数据。</div>
+        </div>
+
+        <div class="card">
+          <div class="card-top"><h2>程序化模式</h2><span class="badge" id="program-state">未运行</span></div>
+          <div class="row wrap">
+            <select id="program-mode" class="input"></select>
+            <label class="tiny">上限 A</label><input type="number" id="prog-a" value="40" min="0" max="100" class="input tiny-input">
+            <label class="tiny">上限 B</label><input type="number" id="prog-b" value="40" min="0" max="100" class="input tiny-input">
+            <label class="tiny">周期 s</label><input type="number" id="prog-period" value="20" min="2" class="input tiny-input">
+            <button class="btn btn-primary" id="btn-program-start">▶ 启动</button>
+            <button class="btn" id="btn-program-stop">■ 停止</button>
+          </div>
+          <div class="hint">渐变 / 呼吸 / 随机 / 节奏波形 / 平台维持，全部经过安全限制。</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-top"><h2>实时事件</h2><span class="badge" id="live-badge">连接中…</span></div>
+        <div class="event-log" id="event-log"></div>
+      </div>
+    </section>
+
+    <!-- ============ 连接与协议 ============ -->
+    <section class="page" id="page-connect">
+      <div class="page-head"><div><h1>连接与协议</h1><p>全部官方协议：蓝牙直连、SOCKET 中继、配件输入，以及无设备演示</p></div></div>
+      <div class="notice" id="pair-notice">没有蓝牙的电脑请选择 <b>SOCKET V4 / V3</b>：手机 App 扫码接入中继，由手机连设备。</div>
+      <div class="transport-grid" id="transport-grid"></div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-top"><h2>连接操作</h2></div>
+          <div class="row wrap">
+            <input id="device-address" class="input" placeholder="设备地址 / 外部中继 URL（可选）">
+            <button class="btn btn-primary" id="btn-connect">连接所选协议</button>
+            <button class="btn" id="btn-scan">扫描蓝牙设备</button>
+            <button class="btn btn-ghost" id="btn-disconnect">断开</button>
+          </div>
+          <div class="scan-list" id="scan-list"></div>
+        </div>
+        <div class="card">
+          <div class="card-top"><h2>手机 App 扫码配对</h2><span class="badge" id="pair-version">—</span></div>
+          <div class="pair-body">
+            <div class="qr-box"><img id="qr-image" alt="配对二维码"></div>
+            <div class="pair-info">
+              <p class="hint" id="pair-hint">连接 SOCKET 协议后这里会显示二维码。</p>
+              <div class="code-line" id="pair-url">—</div>
+              <div class="row"><button class="btn btn-sm" id="btn-copy-url">复制链接</button><button class="btn btn-sm" id="btn-refresh-pair">刷新</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-top"><h2>内置中继状态</h2><span class="badge" id="relay-badge">—</span></div>
+        <pre class="code-block" id="relay-stats">—</pre>
+      </div>
+    </section>
+
+    <!-- ============ 波形工坊 ============ -->
+    <section class="page" id="page-waveforms">
+      <div class="page-head"><div><h1>波形工坊</h1><p>在软件内绘制波形，或导入官方 HEX 帧 / CSV / pulse- 文本</p></div></div>
+      <div class="wave-layout">
+        <div class="card wave-list-card"><div class="card-top"><h2>波形库</h2></div><div id="wave-list" class="wave-list"></div></div>
+        <div class="card wave-editor-card">
+          <div class="card-top"><h2>波形编辑器</h2><span class="badge" id="editor-info">30 帧 · 3.0s</span></div>
+          <div class="row wrap editor-toolbar">
+            <label class="tiny">通道</label><select id="editor-channel" class="input narrow"><option>A</option><option>B</option></select>
+            <label class="tiny">频率</label><input type="range" id="editor-freq" min="10" max="240" value="10" class="slider short"><span id="freq-label" class="tiny">10</span>
+            <label class="tiny">帧数</label><input type="number" id="editor-frames" value="30" min="1" max="100" class="input tiny-input">
+            <button class="btn btn-sm" id="btn-editor-clear">清空</button>
+            <button class="btn btn-sm" id="btn-editor-preset">载入预设曲线</button>
+          </div>
+          <canvas id="wave-canvas" width="900" height="220"></canvas>
+          <div class="hint">在画布上按住鼠标拖动绘制强度曲线（0–100），每格代表 100ms。左侧显示的是该帧的波形强度。</div>
+          <div class="row wrap">
+            <input id="editor-name" class="input" placeholder="波形名称，例如：我的节奏">
+            <button class="btn btn-primary" id="btn-editor-save">保存波形</button>
+            <button class="btn" id="btn-editor-play">▶ 试播</button>
+          </div>
+          <pre class="code-block small" id="editor-hex">—</pre>
+        </div>
+        <div class="card wave-io-card">
+          <div class="card-top"><h2>导入 / 导出</h2></div>
+          <label class="tiny">选择文件（.json / .txt / .csv / .hex）</label>
+          <input type="file" id="import-file" class="input file-input" accept=".json,.txt,.csv,.hex,.dgwave">
+          <label class="tiny">或直接粘贴内容</label>
+          <textarea id="import-text" class="input textarea" rows="4" placeholder='["0A0A0A0A64646464", ...]'></textarea>
+          <button class="btn btn-primary" id="btn-import-text">导入文本</button>
+          <hr>
+          <label class="tiny">导出格式</label>
+          <div class="row wrap"><select id="export-fmt" class="input narrow"><option value="json">JSON</option><option value="hex">HEX 数组</option><option value="pulse">pulse-A:[...]</option><option value="csv">CSV</option></select><button class="btn" id="btn-export">下载</button></div>
+          <div class="hint">每帧 8 字节 HEX：前 4 字节为压缩频率(10–240)，后 4 字节为强度(0–100)，代表 100ms。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 插件管理 ============ -->
+    <section class="page" id="page-plugins">
+      <div class="page-head"><div><h1>插件管理</h1><p>Python 插件：启用、禁用、热重载、配置与自定义面板</p></div>
+        <div class="head-actions"><button class="btn btn-ghost" id="btn-rescan">↻ 重新扫描</button></div></div>
+      <div class="notice">把自己的 <code>.py</code> 放进项目根目录的 <code>plugins/</code>，继承 <code>Plugin</code> 类即可自动出现在这里。详见 <code>docs/PLUGIN_GUIDE.md</code>。</div>
+      <div class="plugin-grid" id="plugin-grid"></div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-top"><h2>游戏联动快速测试</h2></div>
+          <div class="row wrap">
+            <select id="game-event" class="input narrow"><option value="damage">damage 受击</option><option value="heal">heal 治疗</option><option value="death">death 阵亡</option><option value="combo">combo 连击</option></select>
+            <input type="number" id="game-amount" value="30" class="input tiny-input">
+            <button class="btn btn-primary" id="btn-game-event">发送事件</button>
+          </div>
+          <pre class="code-block small" id="game-result">—</pre>
+        </div>
+        <div class="card"><div class="card-top"><h2>扩展能力</h2></div>
+          <div class="hint">插件可以：订阅任意事件（传感器、App 反馈、程序 tick）、调用统一控制 API、注册自定义命令、提供 HTML 面板、运行周期任务。所有控制仍受安全护栏与急停约束。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ AI 助手 ============ -->
+    <section class="page" id="page-ai">
+      <div class="page-head"><div><h1>AI 助手</h1><p>MCP 风格工具集 · 参考 0xnullai-dg-mcp 的 10 个工具设计</p></div></div>
+      <div class="ai-layout">
+        <div class="card chat-card">
+          <div class="card-top"><h2>对话控制</h2><span class="badge" id="ai-provider">local</span></div>
+          <div class="chat-log" id="chat-log"></div>
+          <div class="row chat-input"><input id="ai-prompt" class="input" placeholder="例如：把 A 设到 20 / 播放呼吸波形 / 急停"><button class="btn btn-primary" id="btn-ai-send">发送</button></div>
+          <div class="hint">默认使用离线规则引擎，无需 API Key；配置 OpenAI 兼容接口后自动启用 function calling。</div>
+        </div>
+        <div class="card">
+          <div class="card-top"><h2>AI 配置</h2></div>
+          <label class="tiny">提供者</label><select id="ai-provider-select" class="input"><option value="local">本地规则引擎（离线）</option><option value="openai">OpenAI 兼容接口</option></select>
+          <label class="tiny">Base URL</label><input id="ai-base-url" class="input" placeholder="https://api.openai.com/v1">
+          <label class="tiny">API Key（仅内存，不写盘）</label><input id="ai-key" type="password" class="input" placeholder="sk-...">
+          <label class="tiny">模型</label><input id="ai-model" class="input" placeholder="gpt-4o-mini">
+          <div class="row"><label class="check"><input type="checkbox" id="ai-allow" checked> 允许 AI 实际控制</label><label class="tiny">AI 上限</label><input type="number" id="ai-max" value="60" min="0" max="200" class="input tiny-input"></div>
+          <button class="btn btn-primary" id="btn-ai-save">保存配置</button>
+          <hr>
+          <div class="card-top"><h2>MCP 接入</h2></div>
+          <pre class="code-block small" id="mcp-config">—</pre>
+        </div>
+      </div>
+      <div class="card"><div class="card-top"><h2>可用工具</h2><span class="badge" id="tool-count">0</span></div><div class="tool-grid" id="tool-grid"></div></div>
+    </section>
+
+    <!-- ============ 设置 ============ -->
+    <section class="page" id="page-settings">
+      <div class="page-head"><div><h1>设置与更新</h1><p>外观、安全限制、更新渠道</p></div></div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-top"><h2>配色主题</h2></div>
+          <div class="preset-row" id="preset-row"></div>
+          <div class="color-grid" id="color-grid"></div>
+          <hr>
+          <div class="card-top"><h2>背景图</h2></div>
+          <div class="row wrap"><input type="file" id="bg-file" class="input file-input" accept="image/*"><button class="btn btn-ghost" id="btn-bg-clear">移除背景</button></div>
+          <label class="tiny">或填写图片 URL</label><div class="row"><input id="bg-url" class="input" placeholder="https://..."><button class="btn" id="btn-bg-url">应用</button></div>
+          <div class="row"><label class="tiny">模糊 <span id="blur-label">0</span>px</label><input type="range" id="bg-blur" min="0" max="30" value="0" class="slider short"><label class="tiny">透明度 <span id="opacity-label">0.18</span></label><input type="range" id="bg-opacity" min="0" max="100" value="18" class="slider short"></div>
+        </div>
+        <div class="card">
+          <div class="card-top"><h2>安全限制</h2></div>
+          <div class="row wrap"><label class="tiny">A 上限</label><input type="number" id="safe-a" class="input tiny-input"><label class="tiny">B 上限</label><input type="number" id="safe-b" class="input tiny-input"><label class="tiny">单次步长</label><input type="number" id="safe-step" class="input tiny-input"><label class="tiny">会话分钟(0 不限)</label><input type="number" id="safe-session" class="input tiny-input"></div>
+          <button class="btn btn-primary" id="btn-safe-save">保存安全设置</button>
+          <hr>
+          <div class="card-top"><h2>更新渠道</h2><span class="badge">默认不检查</span></div>
+          <div class="notice small-notice">软件启动与运行期间<b>不会</b>自动访问 GitHub。只有点击下面的「检查更新」才会请求 Releases API。</div>
+          <label class="tiny">仓库 owner/repo</label><input id="upd-repo" class="input" placeholder="your-name/dglab-studio">
+          <div class="row"><label class="tiny">渠道</label><select id="upd-channel" class="input narrow"><option value="stable">stable</option><option value="beta">beta</option></select><label class="check"><input type="checkbox" id="upd-startup"> 启动时检查</label></div>
+          <div class="row"><button class="btn btn-primary" id="btn-upd-save">保存渠道</button><button class="btn" id="btn-upd-check">检查更新</button><button class="btn" id="btn-upd-apply">应用更新</button></div>
+          <pre class="code-block small" id="upd-result">—</pre>
+          <div id="upd-links" class="row wrap"></div>
+        </div>
+      </div>
+      <div class="card"><div class="card-top"><h2>关于</h2></div>
+        <div class="hint">基于 DG-LAB 官方开源协议文档重新实现：<a href="https://github.com/dungeonlab-open/dglab-bluetooth-protocol" target="_blank">BLE V2/V3 与配件协议</a> · <a href="https://github.com/dungeonlab-open/dglab-websocket-server" target="_blank">WebSocket V3/V4</a> · <a href="https://github.com/iflow-mcp/0xnullai-dg-mcp" target="_blank">AI 控制参考</a>。协议文档版权归官方所有，未经授权不得商用；本项目代码 MIT。</div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="toast"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

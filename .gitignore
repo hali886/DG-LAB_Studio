@@ -1,0 +1,31 @@
+# 凭据 —— 绝不入库
+.env
+.env.*
+!.env.example
+*token*
+*.pat
+credentials.json
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+
+# 用户数据与运行时产物
+userdata/
+*.db
+*.log
+logs/
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

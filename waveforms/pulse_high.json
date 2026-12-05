@@ -1,0 +1,24 @@
+{
+  "name": "高脉冲",
+  "frames": [
+    "1E1E1E1E5A5A5A5A",
+    "1E1E1E1E5A5A5A5A",
+    "1E1E1E1E5A5A5A5A",
+    "1E1E1E1E5A5A5A5A",
+    "1E1E1E1E5A5A5A5A",
+    "1E1E1E1E5A5A5A5A",
+    "1E1E1E1E5A5A5A5A",
+    "1E1E1E1E5A5A5A5A",
+    "1E1E1E1E5A5A5A5A",
+    "1E1E1E1E5A5A5A5A"
+  ],
+  "description": "强烈持续",
+  "channels": [
+    "A"
+  ],
+  "loop": false,
+  "tags": [],
+  "source": "builtin",
+  "frame_count": 10,
+  "duration": 1.0
+}

@@ -1,0 +1,24 @@
+{
+  "name": "低脉冲",
+  "frames": [
+    "0A0A0A0A19191919",
+    "0A0A0A0A19191919",
+    "0A0A0A0A19191919",
+    "0A0A0A0A19191919",
+    "0A0A0A0A19191919",
+    "0A0A0A0A19191919",
+    "0A0A0A0A19191919",
+    "0A0A0A0A19191919",
+    "0A0A0A0A19191919",
+    "0A0A0A0A19191919"
+  ],
+  "description": "轻柔持续",
+  "channels": [
+    "A"
+  ],
+  "loop": false,
+  "tags": [],
+  "source": "builtin",
+  "frame_count": 10,
+  "duration": 1.0
+}
