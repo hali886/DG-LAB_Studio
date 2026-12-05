@@ -11,13 +11,27 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from ..config import ROOT, USERDATA
+from ..config import BUNDLE_ROOT, ROOT, USER_PLUGIN_DIR, USERDATA
 from .base import Plugin, PluginContext
 
-USER_PLUGIN_DIR = ROOT / "plugins"
-BUILTIN_PLUGIN_DIR = Path(__file__).resolve().parent / "builtin"
+# 内置插件需要源文件（.py）才能被 importlib.util.spec_from_file_location
+# 动态加载；PyInstaller 默认只打 .pyc，因此 spec 会把 builtin/*.py 作为
+# 数据文件原样复制到资源根的同一相对路径下。
+BUILTIN_PLUGIN_DIR = BUNDLE_ROOT / "dglab_studio" / "plugins" / "builtin"
 STATE_PATH = USERDATA / "plugins.json"
 logger = logging.getLogger("dglab_studio.plugins")
+
+
+def _display_path(path: Path) -> str:
+    """插件位置：资源根内用相对路径，外部用户目录用绝对路径。
+
+    打包版的用户插件目录位于 exe 同目录（可写），不一定在资源根下，
+    直接 relative_to(ROOT) 会抛 ValueError 导致插件列表接口 500。
+    """
+    try:
+        return str(path.relative_to(ROOT))
+    except ValueError:
+        return str(path)
 
 
 class LoadedPlugin:
@@ -42,7 +56,7 @@ class LoadedPlugin:
             "homepage": m.homepage,
             "enabled": self.instance.enabled,
             "builtin": self.builtin,
-            "path": str(self.path.relative_to(ROOT)),
+            "path": _display_path(self.path),
             "error": self.error,
             "commands": list(self.instance.commands().keys()),
             "has_panel": bool(self.instance.panel_html()),
@@ -86,6 +100,11 @@ class PluginManager:
 
     # ---- 发现与加载 -----------------------------------------------
     def scan(self) -> None:
+        # 打包版首次运行时自动创建用户插件目录（只读安装目录会静默跳过）。
+        try:
+            USER_PLUGIN_DIR.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass
         paths = []
         if BUILTIN_PLUGIN_DIR.exists():
             paths += [(p, True) for p in sorted(BUILTIN_PLUGIN_DIR.glob("*.py"))

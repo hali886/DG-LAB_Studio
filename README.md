@@ -22,6 +22,7 @@
 - **程序化模式**：线性渐变、正弦呼吸、随机、节奏波形、平台维持。
 - **界面可定制**：CSS 变量主题、5 套预设、自定义配色、背景图 / 模糊 / 透明度。
 - **更新渠道走 GitHub**：**默认不检查更新**，仅在设置页手动触发。
+- **Windows 单文件 EXE**：无需 Python 环境，Release 直接下载，用户数据便携持久化。
 - **安全优先**：A/B 通道上限、单次步长、会话时长、急停、AI 独立强度上限、波形帧合法性校验、密钥不落盘。
 
 ---
@@ -40,6 +41,39 @@
 | `mock` | 演示模式 · 无设备模拟 | **否** | 完整体验界面、插件、AI 与波形逻辑 |
 
 > 未安装 `bleak` 或电脑无蓝牙时，BLE 后端会自动降级为模拟后端，程序仍可正常启动。
+
+---
+
+## Windows 免安装版（EXE）
+
+不想装 Python？直接下载打包好的单文件程序：
+
+- 前往 [Releases](https://github.com/hali886/DG-LAB_Studio/releases) 下载
+  `DG-LAB_Studio-v0.1.0-win64.exe`（单文件）或
+  `DG-LAB_Studio-v0.1.0-win64.zip`（便携包，含使用说明与 `.env.example`）。
+- 双击运行，稍等几秒后浏览器自动打开 `http://127.0.0.1:8765/`；
+  **黑色控制台窗口是服务进程，关闭它即退出程序**。
+- 首次运行会在 exe 同目录生成 `userdata/`（配置、背景图、自制波形）与
+  `plugins/`（放单个 `.py` 插件）。升级时只替换 exe，用户数据不会丢。
+- 自定义 AI API：把 `.env.example` 复制为 `.env` 填写 Key / Base URL / 模型，
+  或直接在网页「设置 → AI」里填写并测试连接；细节见 `README_WINDOWS.txt`。
+- EXE 由 [Build Windows EXE 工作流](.github/workflows/build-exe.yml) 在
+  `windows-latest` 上构建，上传前会做启动自检；Release 附带
+  `SHA256SUMS.txt` 用于校验下载完整性。
+
+> EXE 版不打包 `bleak`，因此「BLE 直连」会自动降级为模拟后端；请优先使用
+> **DG-LAB App + WebSocket 中继**（不需要电脑蓝牙）。确实需要蓝牙直连时，
+> 请用下面的 Python 源码版并额外安装 `bleak`。
+
+想自己构建（在哪个平台构建就产出哪个平台的可执行文件）：
+
+```bash
+pip install -r requirements.txt "pyinstaller>=6.3,<7"
+python -m PyInstaller --clean --noconfirm --distpath dist --workpath build packaging/dglab_studio.spec
+```
+
+> 注意：PyInstaller 不支持交叉编译，Windows EXE 只能在 Windows 上生成；
+> Linux 上执行上面的命令会得到 Linux 可执行文件。
 
 ---
 

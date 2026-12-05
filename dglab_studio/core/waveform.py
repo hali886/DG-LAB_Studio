@@ -14,9 +14,11 @@ from pathlib import Path
 from typing import Any
 
 from ..protocols import codec
-from ..config import ROOT, USERDATA
+from ..config import BUNDLE_ROOT, USERDATA
 
-BUILTIN_DIR = ROOT / "waveforms"
+# 只读资源根（打包后位于 _MEIPASS）。预设同时保存在内存里，
+# 磁盘只是给源码版提供可读的示例文件，写不进去不影响任何功能。
+BUILTIN_DIR = BUNDLE_ROOT / "waveforms"
 USER_DIR = USERDATA / "waveforms"
 
 
@@ -163,16 +165,20 @@ class WaveLibrary:
 
     def __init__(self) -> None:
         USER_DIR.mkdir(parents=True, exist_ok=True)
-        BUILTIN_DIR.mkdir(parents=True, exist_ok=True)
         self._builtins = builtin_presets()
         self._ensure_builtin_files()
 
     def _ensure_builtin_files(self) -> None:
-        for key, wf in self._builtins.items():
-            path = BUILTIN_DIR / f"{key}.json"
-            if not path.exists():
-                path.write_text(json.dumps(wf.to_dict(), ensure_ascii=False, indent=2),
-                                encoding="utf-8")
+        """写出示例波形文件；打包版资源目录只读时安全跳过。"""
+        try:
+            BUILTIN_DIR.mkdir(parents=True, exist_ok=True)
+            for key, wf in self._builtins.items():
+                path = BUILTIN_DIR / f"{key}.json"
+                if not path.exists():
+                    path.write_text(json.dumps(wf.to_dict(), ensure_ascii=False, indent=2),
+                                    encoding="utf-8")
+        except OSError:
+            pass
 
     def list(self) -> list[dict[str, Any]]:
         items = []

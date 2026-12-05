@@ -8,13 +8,58 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import threading
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parent.parent
-USERDATA = ROOT / "userdata"
+# --- 运行时路径 -----------------------------------------------------
+# 源码运行：资源根 = 项目根，用户数据 = 项目根/userdata。
+# PyInstaller 打包运行：__file__ 指向 _MEIPASS（onefile 时是临时解包目录，
+# 重启即清空；onedir 时可能位于只读的 Program Files），因此必须把
+# 「只读资源根」和「可写数据根」拆开，否则配置/波形/背景图会写入
+# 临时目录或直接写失败。
+IS_FROZEN = bool(getattr(sys, "frozen", False))
+
+
+def _bundle_root() -> Path:
+    if IS_FROZEN:
+        meipass = getattr(sys, "_MEIPASS", None)
+        return Path(meipass).resolve() if meipass else Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent.parent
+
+
+def _app_dir() -> Path:
+    """exe 所在目录（便携版把 .env / plugins 放在这里）。"""
+    return Path(sys.executable).resolve().parent if IS_FROZEN else _bundle_root()
+
+
+def _data_root() -> Path:
+    """可写数据根：优先 exe 同目录，不可写时回退到用户应用数据目录。"""
+    base = _app_dir()
+    if not IS_FROZEN:
+        return base
+    try:
+        probe = base / "userdata"
+        probe.mkdir(parents=True, exist_ok=True)
+        marker = probe / ".write_test"
+        marker.write_text("ok", encoding="utf-8")
+        marker.unlink()
+        return base
+    except OSError:
+        home = Path(os.environ.get("APPDATA") or str(Path.home() / ".config"))
+        fallback = home / "DG-LAB Studio"
+        fallback.mkdir(parents=True, exist_ok=True)
+        return fallback
+
+
+BUNDLE_ROOT = _bundle_root()          # 只读资源：dglab_studio/web、waveforms、内置插件
+APP_DIR = _app_dir()                  # exe 同目录（或项目根）
+DATA_ROOT = _data_root()              # 可写：userdata/、plugins/
+ROOT = BUNDLE_ROOT                    # 兼容既有引用，语义 = 资源根
+USERDATA = DATA_ROOT / "userdata"
+USER_PLUGIN_DIR = DATA_ROOT / "plugins"   # 用户插件（可写，不再是资源根下的目录）
 CONFIG_PATH = USERDATA / "config.json"
 
 
@@ -23,33 +68,37 @@ def env(name: str, default: str = "") -> str:
 
 
 def load_dotenv(path: Path | None = None) -> None:
-    """轻量加载项目根目录的 ``.env``（无第三方依赖，重复调用安全）。
+    """轻量加载 ``.env``（无第三方依赖，重复调用安全）。
 
     已存在的真实环境变量优先（``setdefault``），因此 CI / 容器注入的值
     永远覆盖文件里的占位值。``.env`` 本身被 .gitignore 排除，不入 git。
+    打包版按「exe 同目录 → 用户数据目录 → 资源根」的顺序依次加载，
+    方便用户把自定义 AI API 的 Key 放在 exe 旁边而不必改环境变量。
     """
-    dotenv = path or (ROOT / ".env")
-    if not dotenv.is_file():
-        return
-    try:
-        lines = dotenv.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return
-    for line in lines:
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
+    candidates = [path] if path else [APP_DIR / ".env", USERDATA / ".env",
+                                      ROOT / ".env"]
+    for dotenv in candidates:
+        if not dotenv or not dotenv.is_file():
             continue
-        key, _, value = line.partition("=")
-        key = key.strip()
-        if not key or not key.replace("_", "").isalnum():
+        try:
+            lines = dotenv.read_text(encoding="utf-8").splitlines()
+        except OSError:
             continue
-        value = value.strip()
-        # 仅当 # 前有空白时才当作行尾注释，避免误伤含 # 的 URL / Key
-        if " #" in value:
-            value = value.split(" #", 1)[0].strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
-            value = value[1:-1]
-        os.environ.setdefault(key, value)
+        for line in lines:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, _, value = line.partition("=")
+            key = key.strip()
+            if not key or not key.replace("_", "").isalnum():
+                continue
+            value = value.strip()
+            # 仅当 # 前有空白时才当作行尾注释，避免误伤含 # 的 URL / Key
+            if " #" in value:
+                value = value.split(" #", 1)[0].strip()
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+                value = value[1:-1]
+            os.environ.setdefault(key, value)
 
 
 @dataclass
@@ -188,6 +237,16 @@ class ConfigStore:
         c.update.channel = env("DG_STUDIO_UPDATE_CHANNEL") or c.update.channel
         c.relay.v3_port = int(env("DG_STUDIO_V3_PORT", str(c.relay.v3_port)))
         c.relay.v4_port = int(env("DG_STUDIO_V4_PORT", str(c.relay.v4_port)))
+
+    def reload_env(self) -> None:
+        """命令行参数写入环境变量后重新应用。
+
+        ``store`` 在模块导入时就完成了初始化，启动器后设置的
+        ``DG_STUDIO_V3_PORT`` / ``DG_STUDIO_V4_PORT`` 等需要显式重新注入，
+        否则 ``--v3-port`` / ``--v4-port`` 参数不会生效。
+        """
+        with self._lock:
+            self._apply_env()
 
     @property
     def data(self) -> AppConfig:

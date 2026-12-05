@@ -19,7 +19,7 @@ from typing import Any
 import requests
 
 from . import __version__
-from .config import ROOT
+from .config import IS_FROZEN, ROOT
 
 RELEASES_API = "https://api.github.com/repos/{repo}/releases?per_page=20"
 
@@ -119,6 +119,10 @@ class Updater:
         """执行更新。默认走 git pull（如果当前目录是 git 仓库）。"""
         cfg = self.config.data.update
         if mode == "git":
+            if IS_FROZEN:
+                return {"ok": False,
+                        "message": "EXE 版不支持 git 更新，请到 GitHub Releases 下载新版",
+                        "releases_url": self.info()["releases_url"]}
             if not (ROOT / ".git").exists():
                 return {"ok": False,
                         "message": "当前目录不是 git 仓库，请到 GitHub Releases 手动下载"}

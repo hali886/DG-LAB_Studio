@@ -16,7 +16,7 @@ from . import __app_name__, __version__
 from .ai import AIAgent, AITools
 from .api import ROUTERS
 from .api.deps import AppContext, set_context
-from .config import ROOT, USERDATA, store
+from .config import BUNDLE_ROOT, ROOT, USERDATA, store
 from .core import DeviceController, SafetyGuard
 from .events import bus
 from .plugins import PluginManager
@@ -28,7 +28,8 @@ logging.basicConfig(level=logging.INFO,
                     format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("dglab_studio")
 
-WEB_DIR = Path(__file__).resolve().parent / "web"
+# 打包后 __file__ 落在 _MEIPASS 内，显式从资源根解析，避免依赖 .pyc 虚拟路径。
+WEB_DIR = BUNDLE_ROOT / "dglab_studio" / "web"
 
 
 @asynccontextmanager

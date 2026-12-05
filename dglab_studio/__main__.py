@@ -10,7 +10,7 @@ import webbrowser
 import uvicorn
 
 from . import __app_name__, __version__
-from .config import load_dotenv
+from .config import load_dotenv, store
 
 
 def main() -> None:
@@ -36,6 +36,7 @@ def main() -> None:
         os.environ["DG_STUDIO_V3_PORT"] = str(args.v3_port)
     if args.v4_port:
         os.environ["DG_STUDIO_V4_PORT"] = str(args.v4_port)
+    store.reload_env()  # 让 --v3-port / --v4-port 对已初始化的配置单例生效
 
     url = f"http://{'127.0.0.1' if args.host in ('0.0.0.0', '::') else args.host}:{args.http_port}"
     print(f"\n  {__app_name__} {__version__}")
