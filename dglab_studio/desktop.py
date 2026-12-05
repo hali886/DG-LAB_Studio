@@ -25,11 +25,13 @@ from pathlib import Path
 
 from . import __app_name__, __version__
 from .config import (APP_DIR, BUNDLE_ROOT, IS_FROZEN, USER_PLUGIN_DIR,
-                     USERDATA, load_dotenv, store)
+                     USERDATA, ensure_utf8_console, load_dotenv, store)
 
 
 def _prepare_layout() -> None:
     """创建可写目录并放置使用提示；所有写入失败都静默降级。"""
+    # 必须最先执行：Windows 默认代码页可能是 cp1252，中文输出会直接抛异常
+    ensure_utf8_console()
     for directory in (USERDATA, USERDATA / "backgrounds",
                       USERDATA / "waveforms", USER_PLUGIN_DIR):
         try:

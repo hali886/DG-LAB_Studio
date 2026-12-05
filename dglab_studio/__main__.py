@@ -10,10 +10,12 @@ import webbrowser
 import uvicorn
 
 from . import __app_name__, __version__
-from .config import load_dotenv, store
+from .config import ensure_utf8_console, load_dotenv, store
 
 
 def main() -> None:
+    # Windows cmd 默认代码页可能不支持中文，先切到 UTF-8
+    ensure_utf8_console()
     # 在解析命令行默认值之前加载 .env，使 DG_STUDIO_HOST / DG_STUDIO_HTTP_PORT
     # 以及 AI / 更新渠道配置都能通过 .env 生效（真实环境变量始终优先）。
     load_dotenv()

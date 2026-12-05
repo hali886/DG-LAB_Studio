@@ -67,6 +67,34 @@ def env(name: str, default: str = "") -> str:
     return os.environ.get(name, default)
 
 
+def ensure_utf8_console() -> None:
+    """把 Windows 标准流切到 UTF-8，避免中文输出导致启动即崩溃。
+
+    PyInstaller 的 console 程序在英文版 Windows 上会继承 cp1252 代码页，
+    此时任何中文 ``print`` / ``logging`` 都会抛 UnicodeEncodeError
+    （表现为双击后窗口一闪而过）。源码版在 cmd 里运行同样受益。
+    """
+    if os.name != "nt":
+        return
+    for name in ("stdout", "stderr"):
+        stream = getattr(sys, name, None)
+        if stream is None:
+            continue
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure:
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
+    try:
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        kernel32.SetConsoleOutputCP(65001)
+        kernel32.SetConsoleCP(65001)
+    except Exception:
+        pass
+
+
 def load_dotenv(path: Path | None = None) -> None:
     """轻量加载 ``.env``（无第三方依赖，重复调用安全）。
 
