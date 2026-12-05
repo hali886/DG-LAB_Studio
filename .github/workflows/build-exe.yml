@@ -12,11 +12,18 @@ on:
         default: 'v0.1.0'
   release:
     types: [published]
+  # push 到 main 也会自动构建并更新 v0.1.0 Release 的 EXE 资产；
+  # 打 v* 标签时则发布到对应标签的 Release。
   push:
+    branches: [main]
     tags: ['v*']
 
 permissions:
   contents: write
+
+concurrency:
+  group: build-exe-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -116,7 +123,7 @@ jobs:
       - name: 上传到 GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.release_tag || github.event.release.tag_name || github.ref_name }}
+          tag_name: ${{ inputs.release_tag || github.event.release.tag_name || (startsWith(github.ref, 'refs/tags/v') && github.ref_name) || 'v0.1.0' }}
           files: |
             dist/DG-LAB_Studio-v*-win64.exe
             dist/DG-LAB_Studio-v*-win64.zip
