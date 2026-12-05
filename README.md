@@ -165,7 +165,7 @@ class HelloPlugin(Plugin):
 ## AI 控制与 MCP
 
 - 内置 **15 个 MCP 风格工具**：状态查询、协议列举、扫描、连接、强度、波形、程序模式、急停等。
-- 默认使用**离线规则引擎**（`local`），无需 API Key；也可在设置页配置 OpenAI 兼容接口（`base_url` + `api_key` + `model`）。
+- 默认使用**离线规则引擎**（`local`），无需 API Key；也可接入**任意自定义 API**（OpenAI 兼容端点，见下节）。
 - `allow_control=false` 时 AI 只返回计划、不下发指令；AI 有**独立强度上限**（默认 60）。
 - 附 `mcp_server.py`（stdio JSON-RPC 桥），可接入 Claude Desktop / Claude Code 等 MCP 客户端：
 
@@ -184,6 +184,53 @@ class HelloPlugin(Plugin):
 
 ---
 
+## 自定义 AI API
+
+**可以用你自己的 API。** AI 控制不绑定任何厂商：凡是兼容 OpenAI `Chat Completions` 且支持 `tools` / `tool_choice`（function calling）的端点都能直接接入 —— 官方 OpenAI、第三方大模型、本地 Ollama / LM Studio / vLLM，或你自己写的兼容服务都行。
+
+### 方式一：界面配置（推荐）
+
+「AI 助手 → AI 配置」：提供者选 **自定义 API（OpenAI 兼容）**，填 `Base URL` / `API Key` / `模型`，点 **测试连接** 确认可用，再点 **保存配置**。配置立即生效，无需重启。
+
+`Base URL` 输入框带常见端点快捷选项，也可直接手填任意地址。`API Key` 只保存在进程内存里，**不写盘、不进 git**；已配置时输入框会提示「留空保持不变」。若配置不完整（例如漏填 Key），状态区会明确提示已回落到离线引擎，而不是静默失效。
+
+### 方式二：`.env` / 环境变量
+
+复制 `.env.example` 为 `.env` 后填写：
+
+```env
+DG_STUDIO_AI_PROVIDER=openai        # local = 强制离线；openai = 自定义 API；留空则填了 Key 就自动启用
+DG_STUDIO_AI_BASE_URL=https://api.openai.com/v1
+DG_STUDIO_AI_API_KEY=sk-你的密钥
+DG_STUDIO_AI_MODEL=gpt-4o-mini
+```
+
+只填 `DG_STUDIO_AI_API_KEY` 也会自动切换到自定义 API（未指定 `Base URL` 时默认 OpenAI 端点）。真实环境变量优先于 `.env` 里的值，两种方式可混用；界面配置不会写回 `.env`。
+
+### 常见兼容端点
+
+| 服务 | Base URL | 备注 |
+| --- | --- | --- |
+| OpenAI | `https://api.openai.com/v1` | 默认值 |
+| DeepSeek | `https://api.deepseek.com/v1` | 需选支持 function calling 的模型 |
+| 通义千问 | `https://dashscope.aliyuncs.com/compatible-mode/v1` | 兼容模式 |
+| Moonshot | `https://api.moonshot.cn/v1` | |
+| 智谱 GLM | `https://open.bigmodel.cn/api/paas/v4` | |
+| Ollama（本机） | `http://127.0.0.1:11434/v1` | 需选支持 tools 的模型 |
+| LM Studio（本机） | `http://127.0.0.1:1234/v1` | |
+| 自建 / vLLM | `http://<host>:<port>/v1` | 任意兼容实现 |
+
+> 端点只需实现 `POST {base_url}/chat/completions`，接受 `model` / `messages` / `tools` / `tool_choice`，返回 `choices[0].message.tool_calls`。**不支持 function calling 的端点无法驱动 AI 控制**（对话仍可用，但不会调用工具）；「测试连接」会明确提示这一点。
+
+### 安全与排错
+
+- 所有工具调用统一由 `AIAgent` 执行，经过 `SafetyGuard.ai_check()` 与 AI 独立强度上限；`allow_control=false` 时只返回计划、不下发指令。
+- 请求失败会自动回落到内置离线规则引擎，不会让控制中断。
+- `API Key` 只从环境变量或运行时配置注入，`userdata/config.json` 中不会保存；`.env`、`*token*` 均被 `.gitignore` 排除。
+- 若界面显示「已回落到离线规则引擎」，检查是否漏填 `API Key`，或提供者是否仍选着「本地规则引擎」。
+
+---
+
 ## 主题与配置
 
 - 设置页可切换 5 套预设、自定义强调色、上传背景图、调整模糊与透明度。
@@ -191,7 +238,10 @@ class HelloPlugin(Plugin):
 - 复制 `.env.example` 为 `.env` 可配置 AI、更新渠道、监听端口等：
 
 ```env
+DG_STUDIO_AI_PROVIDER=             # 留空时填了 Key 自动启用自定义 API
+DG_STUDIO_AI_BASE_URL=https://api.openai.com/v1
 DG_STUDIO_AI_API_KEY=              # 可选，留空用离线引擎
+DG_STUDIO_AI_MODEL=gpt-4o-mini
 DG_STUDIO_GITHUB_TOKEN=            # 可选，仅用于读取私有仓库 Releases
 DG_STUDIO_UPDATE_REPO=hali886/DG-LAB_Studio
 DG_STUDIO_HTTP_PORT=8765
@@ -270,3 +320,9 @@ mcp_server.py           # MCP stdio 桥
 协议实现依据 DG-LAB 官方开源仓库 `dungeonlab-open` 的公开文档编写（`dglab-bluetooth-protocol`、`dglab-websocket-server`、`dglab-kit` 等）。**官方协议文档与 SDK 的版权及授权归 DG-LAB 所有**：协议文档明确声明「未经授权请勿将本内容用于任何商业用途」，SDK 仓库采用 GPL-3.0。本仓库仅重新实现协议交互逻辑，未复制官方文档原文或官方 SDK 源码。商业使用请先与 DG-LAB 官方联系取得授权。
 
 本项目与 DG-LAB 官方无隶属或背书关系。
+
+---
+
+## 贡献
+
+欢迎提 Issue 与 PR。开发环境、扩展方式、提交规范与安全护栏要求见 [CONTRIBUTING.md](CONTRIBUTING.md)；PR 会按改动路径、标题与规模自动打标签。

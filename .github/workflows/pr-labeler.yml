@@ -1,0 +1,147 @@
+name: PR 自动标签
+
+# 安全说明：
+# 使用 pull_request_target 而非 pull_request，是为了让来自 fork 的 PR 也能写入标签
+# （pull_request 事件的 GITHUB_TOKEN 对 fork 只读）。本工作流【绝不 checkout、
+# 绝不执行 PR 分支的任意代码】，只通过 REST API 读取 PR 标题与改动文件列表做
+# 字符串匹配，因此不存在不可信代码执行或凭据泄露风险。请勿在此工作流中增加
+# 检出/构建/运行 PR 代码的步骤。
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write          # createLabel / addLabels 需要
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 按路径 / 标题 / 规模自动打标签
+        uses: actions/github-script@v7
+        with:
+          # github-script 在 async 函数体内执行 script，因此顶层 await 是合法用法。
+          script: |
+            const pr = context.payload.pull_request;
+            if (!pr) { core.info('非 PR 事件，跳过'); return; }
+
+            const { owner, repo } = context.repo;
+            const issue_number = pr.number;
+
+            // name -> [颜色(不含 #), 描述]
+            const LABELS = {
+              'protocol':        ['0e8a16', '协议层改动'],
+              'bluetooth':       ['1d76db', 'BLE 直连协议'],
+              'websocket':       ['5319e7', 'SOCKET / WebSocket 中继'],
+              'core':            ['0052cc', '控制器与安全护栏'],
+              'plugins':         ['fbca04', '插件系统或插件'],
+              'ai':              ['b60205', 'AI 与 MCP 工具'],
+              'api':             ['006b75', 'HTTP / WebSocket API'],
+              'frontend':        ['c5def5', 'Web 界面'],
+              'tests':           ['bfd4f2', '测试'],
+              'ci':              ['fef2c0', 'CI 与仓库配置'],
+              'documentation':   ['0075ca', '文档'],
+              'dependencies':    ['0366d6', '依赖清单'],
+              'waveform':        ['d4c5f9', '波形数据'],
+              'maintenance':     ['ededed', '杂项维护'],
+              'enhancement':     ['a2eeef', '新功能'],
+              'bug':             ['d73a4a', '缺陷修复'],
+              'refactor':        ['c2e0c6', '重构'],
+              'performance':     ['f9d0c4', '性能'],
+              'build':           ['fef2c0', '构建与打包'],
+              'revert':          ['d93f0b', '回滚'],
+              'breaking-change': ['b60205', '破坏性改动'],
+              'wip':             ['fbca04', '草稿 PR'],
+              'size/XS':         ['c2e0c6', '改动 < 10 行'],
+              'size/S':          ['c2e0c6', '改动 10-49 行'],
+              'size/M':          ['bfdadc', '改动 50-199 行'],
+              'size/L':          ['f9d0c4', '改动 200-599 行'],
+              'size/XL':         ['d73a4a', '改动 >= 600 行'],
+            };
+
+            async function ensureLabels(names) {
+              for (const name of names) {
+                const [color, description] = LABELS[name] || ['ededed', '自动标签'];
+                try {
+                  await github.rest.issues.createLabel({ owner, repo, name, color, description });
+                  core.info('已创建标签: ' + name);
+                } catch (e) {
+                  if (e.status !== 422) throw e; // 422 = 已存在
+                }
+              }
+            }
+
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              owner, repo, pull_number: issue_number, per_page: 100,
+            });
+
+            // 1) 改动路径
+            const RULES = [
+              [/^dglab_studio\/protocols\//, 'protocol'],
+              [/^dglab_studio\/protocols\/ble\//, 'bluetooth'],
+              [/^dglab_studio\/protocols\/socket\//, 'websocket'],
+              [/^dglab_studio\/core\//, 'core'],
+              [/^dglab_studio\/plugins\//, 'plugins'],
+              [/^plugins\//, 'plugins'],
+              [/^dglab_studio\/ai\//, 'ai'],
+              [/^mcp_server\.py$/, 'ai'],
+              [/^dglab_studio\/api\//, 'api'],
+              [/^dglab_studio\/web\//, 'frontend'],
+              [/^tests\//, 'tests'],
+              [/^\.github\//, 'ci'],
+              [/^waveforms\//, 'waveform'],
+              [/^pyproject\.toml$|^requirements\.txt$/, 'dependencies'],
+              [/^\.env\.example$|^\.gitignore$/, 'maintenance'],
+              [/(^|\/)(README|CONTRIBUTING|LICENSE|CHANGELOG)(\.md)?$/i, 'documentation'],
+            ];
+            const labels = new Set();
+            for (const f of files) {
+              for (const [pattern, label] of RULES) {
+                if (pattern.test(f.filename)) labels.add(label);
+              }
+            }
+
+            // 2) Conventional Commit 标题
+            const title = (pr.title || '').trim();
+            const match = /^([a-z]+)(\([^)]*\))?(!)?:/.exec(title.toLowerCase());
+            const TYPE_LABELS = {
+              feat: 'enhancement', fix: 'bug', docs: 'documentation',
+              test: 'tests', refactor: 'refactor', perf: 'performance',
+              ci: 'ci', chore: 'maintenance', build: 'build', revert: 'revert',
+            };
+            if (match && TYPE_LABELS[match[1]]) labels.add(TYPE_LABELS[match[1]]);
+            if ((match && match[3]) || /\bbreaking[ -]?change\b/i.test(title)) {
+              labels.add('breaking-change');
+            }
+
+            // 3) 规模（additions + deletions）
+            const changes = (pr.additions || 0) + (pr.deletions || 0);
+            const size = changes < 10 ? 'size/XS'
+                       : changes < 50 ? 'size/S'
+                       : changes < 200 ? 'size/M'
+                       : changes < 600 ? 'size/L' : 'size/XL';
+            labels.add(size);
+
+            // 4) 草稿
+            if (pr.draft) labels.add('wip');
+
+            // 同步：移除上一次打错的 size/* 标签
+            const current = await github.paginate(github.rest.issues.listLabelsOnIssue, {
+              owner, repo, issue_number, per_page: 100,
+            });
+            for (const l of current) {
+              if (/^size\//.test(l.name) && l.name !== size) {
+                try {
+                  await github.rest.issues.removeLabel({ owner, repo, issue_number, name: l.name });
+                  core.info('已移除过期标签: ' + l.name);
+                } catch (e) { /* 标签已不存在则忽略 */ }
+              }
+            }
+
+            await ensureLabels([...labels]);
+            if (labels.size) {
+              await github.rest.issues.addLabels({ owner, repo, issue_number, labels: [...labels] });
+            }
+            core.info(`PR #${issue_number} 已应用标签 (${files.length} 个文件, ${changes} 行改动): ${[...labels].join(', ')}`);

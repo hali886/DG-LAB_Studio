@@ -10,9 +10,13 @@ import webbrowser
 import uvicorn
 
 from . import __app_name__, __version__
+from .config import load_dotenv
 
 
 def main() -> None:
+    # 在解析命令行默认值之前加载 .env，使 DG_STUDIO_HOST / DG_STUDIO_HTTP_PORT
+    # 以及 AI / 更新渠道配置都能通过 .env 生效（真实环境变量始终优先）。
+    load_dotenv()
     parser = argparse.ArgumentParser(
         prog="dglab-studio",
         description=f"{__app_name__} {__version__} —— 模块化 DG-LAB 设备控制工作台")

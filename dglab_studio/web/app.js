@@ -289,16 +289,19 @@ function renderChat() {
 async function loadAI() {
   const [info, tools] = await Promise.all([api('/api/ai/status'), api('/api/ai/tools')]);
   state.tools = tools.tools;
-  $('#ai-provider').textContent = info.provider;
+  $('#ai-provider').textContent = info.provider + (info.warnings?.length ? ' ⚠' : '');
   $('#tool-count').textContent = state.tools.length + ' 个工具';
   $('#tool-grid').innerHTML = state.tools.map(t =>
     `<div class="tool-item"><b>${esc(t.name)}</b><p>${esc(t.description)}</p></div>`).join('');
-  $('#ai-provider-select').value = info.provider === 'openai' ? 'openai' : 'local';
+  $('#ai-provider-select').value = info.configured_provider === 'openai' ? 'openai' : 'local';
   $('#ai-allow').checked = info.allow_control;
   $('#ai-max').value = info.max_strength;
-  const cfg = state.config || {};
-  $('#ai-base-url').value = cfg.ai?.base_url || '';
-  $('#ai-model').value = cfg.ai?.model || '';
+  $('#ai-base-url').value = info.base_url || '';
+  $('#ai-model').value = info.model || '';
+  $('#ai-key').placeholder = info.has_api_key ? '已配置（留空保持不变）' : 'sk-...';
+  const warn = $('#ai-warning');
+  if (info.warnings?.length) { warn.style.display = ''; warn.textContent = info.warnings.join('；'); }
+  else { warn.style.display = 'none'; warn.textContent = ''; }
   $('#mcp-config').textContent = JSON.stringify({
     mcpServers: { "dglab-studio": {
       command: 'python', args: ['<项目绝对路径>/mcp_server.py'],
@@ -494,12 +497,28 @@ function bindEvents() {
   $('#btn-ai-send').onclick = sendChat;
   $('#ai-prompt').onkeydown = (e) => { if (e.key === 'Enter') sendChat(); };
   $('#btn-ai-save').onclick = ok(async () => {
-    await post('/api/ai/config', {
-      provider: $('#ai-provider-select').value, base_url: $('#ai-base-url').value,
-      api_key: $('#ai-key').value, model: $('#ai-model').value,
+    const r = await post('/api/ai/config', {
+      provider: $('#ai-provider-select').value, base_url: $('#ai-base-url').value.trim(),
+      api_key: $('#ai-key').value, model: $('#ai-model').value.trim(),
       allow_control: $('#ai-allow').checked, max_strength: Number($('#ai-max').value),
     });
-    await loadAI(); toast('AI 配置已保存');
+    $('#ai-key').value = '';
+    await loadAI();
+    toast(r.warnings?.length ? '已保存，请留意配置提示' : 'AI 配置已保存');
+  });
+  $('#btn-ai-test').onclick = ok(async () => {
+    const box = $('#ai-test-result');
+    box.style.color = 'var(--text-muted)';
+    box.textContent = '正在测试…';
+    const r = await post('/api/ai/test', {
+      base_url: $('#ai-base-url').value.trim(), api_key: $('#ai-key').value,
+      model: $('#ai-model').value.trim(),
+    });
+    box.style.color = r.ok ? 'var(--success)' : 'var(--danger)';
+    box.textContent = r.ok
+      ? `✓ 连接成功 · ${r.model} · ${r.latency_ms}ms · 端点已接受 tools 参数`
+      : `✗ ${r.error}${r.hint ? ' · ' + r.hint : ''}`;
+    await loadAI();
   });
 
   // 设置

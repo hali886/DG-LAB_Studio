@@ -10,6 +10,8 @@ from __future__ import annotations
 import asyncio
 import json
 import sys
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import requests
@@ -101,6 +103,66 @@ def test_http() -> None:
     tool_call = post("/api/ai/tools/call", {"name": "get_status", "arguments": {}})
     check("MCP tools/call 结果格式", tool_call.get("isError") is False
           and "content" in tool_call)
+
+    ai_status = get("/api/ai/status")
+    check("AI 状态区分配置值 / 生效值 / 警告",
+          all(k in ai_status for k in ("provider", "configured_provider",
+                                       "warnings", "has_api_key", "base_url")))
+    miss = post("/api/ai/test", {"base_url": "http://127.0.0.1:1/v1",
+                                 "api_key": "", "model": "x"})
+    expected = "API Key" if not ai_status["has_api_key"] else "连接失败"
+    check("自定义 API 测试端点：异常配置明确报错",
+          miss["ok"] is False and expected in miss["error"])
+    unreachable = post("/api/ai/test", {"base_url": "http://127.0.0.1:1/v1",
+                                        "api_key": "dummy-key", "model": "x"})
+    check("自定义 API 测试端点：不可达端点返回失败",
+          unreachable["ok"] is False and "连接失败" in unreachable["error"])
+
+    # 自定义 API 端到端：本地 OpenAI 兼容 mock，验证 AI 控制真的走用户自己的端点
+    hits: list[dict] = []
+
+    class MockLLM(BaseHTTPRequestHandler):
+        def do_POST(self):  # noqa: N802
+            n = int(self.headers.get("Content-Length", 0))
+            hits.append(json.loads(self.rfile.read(n) or b"{}"))
+            out = json.dumps({"choices": [{"message": {
+                "role": "assistant", "content": "",
+                "tool_calls": [{"id": "1", "type": "function", "function": {
+                    "name": "set_strength",
+                    "arguments": '{"channel":"A","value":12}'}}]},
+                "finish_reason": "tool_calls"}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(out)))
+            self.end_headers()
+            self.wfile.write(out)
+
+        def log_message(self, *args):  # 静默
+            pass
+
+    mock_srv = HTTPServer(("127.0.0.1", 0), MockLLM)
+    mock_thread = threading.Thread(target=mock_srv.serve_forever, daemon=True)
+    mock_thread.start()
+    try:
+        base = f"http://127.0.0.1:{mock_srv.server_port}/v1"
+        post("/api/ai/config", {"provider": "openai", "base_url": base,
+                                "api_key": "smoke-test-key", "model": "mock-model"})
+        check("自定义 API 配置后立即生效",
+              get("/api/ai/status")["provider"] == "openai")
+        custom_chat = post("/api/ai/chat", {"prompt": "把 A 设到 12"})
+        check("自定义 API 驱动工具调用",
+              bool(hits) and any(a["tool"] == "set_strength"
+                                 for a in custom_chat["actions"]))
+        check("自定义 API 请求携带 tools 与自定义模型",
+              bool(hits) and hits[-1].get("model") == "mock-model"
+              and hits[-1].get("tool_choice") == "auto"
+              and any(t.get("function", {}).get("name") == "set_strength"
+                      for t in hits[-1].get("tools", [])))
+    finally:
+        post("/api/ai/config", {"provider": "local", "base_url": "", "model": ""})
+        mock_srv.shutdown()
+        mock_srv.server_close()
+        mock_thread.join(timeout=2)
 
     cfg = get("/api/config")
     check("配置脱敏（不返回密钥）", cfg["ai"]["api_key"] in ("", "***"))

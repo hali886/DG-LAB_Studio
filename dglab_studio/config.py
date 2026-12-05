@@ -22,6 +22,36 @@ def env(name: str, default: str = "") -> str:
     return os.environ.get(name, default)
 
 
+def load_dotenv(path: Path | None = None) -> None:
+    """轻量加载项目根目录的 ``.env``（无第三方依赖，重复调用安全）。
+
+    已存在的真实环境变量优先（``setdefault``），因此 CI / 容器注入的值
+    永远覆盖文件里的占位值。``.env`` 本身被 .gitignore 排除，不入 git。
+    """
+    dotenv = path or (ROOT / ".env")
+    if not dotenv.is_file():
+        return
+    try:
+        lines = dotenv.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key = key.strip()
+        if not key or not key.replace("_", "").isalnum():
+            continue
+        value = value.strip()
+        # 仅当 # 前有空白时才当作行尾注释，避免误伤含 # 的 URL / Key
+        if " #" in value:
+            value = value.split(" #", 1)[0].strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+            value = value[1:-1]
+        os.environ.setdefault(key, value)
+
+
 @dataclass
 class ThemeConfig:
     """界面主题。所有颜色都是 CSS 变量值，前端直接注入 :root。"""
@@ -111,6 +141,7 @@ class ConfigStore:
         self.load()
 
     def load(self) -> None:
+        load_dotenv()  # 让 .env.example 承诺的配置方式真正生效
         USERDATA.mkdir(parents=True, exist_ok=True)
         if self.path.exists():
             try:
@@ -141,8 +172,17 @@ class ConfigStore:
         """敏感值只从环境变量注入，不落盘。"""
         c = self._data
         c.ai.base_url = c.ai.base_url or env("DG_STUDIO_AI_BASE_URL")
-        c.ai.api_key = env("DG_STUDIO_AI_API_KEY")
+        c.ai.api_key = env("DG_STUDIO_AI_API_KEY") or c.ai.api_key
         c.ai.model = c.ai.model or env("DG_STUDIO_AI_MODEL")
+
+        # 自定义 API：显式 DG_STUDIO_AI_PROVIDER 优先；否则只要提供了 API Key
+        # 就自动从离线引擎切到远程提供者，无需再进 UI 手动选一次。
+        explicit = env("DG_STUDIO_AI_PROVIDER")
+        if explicit:
+            c.ai.provider = explicit
+        elif c.ai.api_key and c.ai.provider == "local":
+            c.ai.provider = "openai"
+
         c.update.token = env("DG_STUDIO_GITHUB_TOKEN")
         c.update.repo = c.update.repo or env("DG_STUDIO_UPDATE_REPO")
         c.update.channel = env("DG_STUDIO_UPDATE_CHANNEL") or c.update.channel

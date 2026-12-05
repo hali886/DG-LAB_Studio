@@ -1,7 +1,9 @@
-"""AI 提供者：离线规则引擎（默认）与 OpenAI 兼容接口。
+"""AI 提供者：离线规则引擎（默认）与任意 OpenAI 兼容的自定义 API。
 
 默认使用 LocalProvider，无需任何 API Key / 网络即可演示 AI 控制；
-配置 DG_STUDIO_AI_API_KEY 后自动切换到支持 function calling 的 LLM。
+配置 DG_STUDIO_AI_API_KEY（或在 UI 里填 Base URL / Key / 模型）后会自动
+切换到支持 function calling 的自定义端点。端点可以是官方 OpenAI、第三方
+大模型、本地 Ollama / LM Studio / vLLM，或你自己实现的兼容服务。
 """
 
 from __future__ import annotations
@@ -12,6 +14,9 @@ import re
 from typing import Any
 
 import requests
+
+DEFAULT_BASE_URL = "https://api.openai.com/v1"
+DEFAULT_MODEL = "gpt-4o-mini"
 
 WAVE_ALIASES = {
     "呼吸": "breath", "breath": "breath",
@@ -159,7 +164,13 @@ class OpenAIProvider(AIProvider):
 
 
 def make_provider(config: Any) -> AIProvider:
+    """按配置选择提供者。
+
+    只要有 API Key 且 provider 不是 ``local`` 就启用自定义端点；未填
+    Base URL / 模型时回落到默认值，避免用户「填了 Key 却没生效」。
+    """
     ai = config.data.ai
-    if ai.provider == "openai" and ai.api_key and ai.base_url:
-        return OpenAIProvider(ai.base_url, ai.api_key, ai.model or "gpt-4o-mini")
+    if ai.provider == "openai" and ai.api_key:
+        return OpenAIProvider(ai.base_url or DEFAULT_BASE_URL, ai.api_key,
+                              ai.model or DEFAULT_MODEL)
     return LocalProvider()

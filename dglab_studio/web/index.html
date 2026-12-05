@@ -221,16 +221,27 @@
           <div class="card-top"><h2>对话控制</h2><span class="badge" id="ai-provider">local</span></div>
           <div class="chat-log" id="chat-log"></div>
           <div class="row chat-input"><input id="ai-prompt" class="input" placeholder="例如：把 A 设到 20 / 播放呼吸波形 / 急停"><button class="btn btn-primary" id="btn-ai-send">发送</button></div>
-          <div class="hint">默认使用离线规则引擎，无需 API Key；配置 OpenAI 兼容接口后自动启用 function calling。</div>
+          <div class="hint">默认使用离线规则引擎，无需 API Key；在右侧配置自定义 API（任何支持 function calling 的 OpenAI 兼容端点）后即可用自己的模型控制。</div>
         </div>
         <div class="card">
           <div class="card-top"><h2>AI 配置</h2></div>
-          <label class="tiny">提供者</label><select id="ai-provider-select" class="input"><option value="local">本地规则引擎（离线）</option><option value="openai">OpenAI 兼容接口</option></select>
-          <label class="tiny">Base URL</label><input id="ai-base-url" class="input" placeholder="https://api.openai.com/v1">
+          <label class="tiny">提供者</label><select id="ai-provider-select" class="input"><option value="local">本地规则引擎（离线，无需 API）</option><option value="openai">自定义 API（OpenAI 兼容）</option></select>
+          <label class="tiny">Base URL · 可填自建 / 第三方 / 本地端点</label><input id="ai-base-url" class="input" list="ai-endpoints" placeholder="https://api.openai.com/v1">
+          <datalist id="ai-endpoints">
+            <option value="https://api.openai.com/v1">OpenAI</option>
+            <option value="https://api.deepseek.com/v1">DeepSeek</option>
+            <option value="https://dashscope.aliyuncs.com/compatible-mode/v1">通义千问</option>
+            <option value="https://api.moonshot.cn/v1">Moonshot</option>
+            <option value="https://open.bigmodel.cn/api/paas/v4">智谱 GLM</option>
+            <option value="http://127.0.0.1:11434/v1">Ollama（本机）</option>
+            <option value="http://127.0.0.1:1234/v1">LM Studio（本机）</option>
+          </datalist>
           <label class="tiny">API Key（仅内存，不写盘）</label><input id="ai-key" type="password" class="input" placeholder="sk-...">
           <label class="tiny">模型</label><input id="ai-model" class="input" placeholder="gpt-4o-mini">
           <div class="row"><label class="check"><input type="checkbox" id="ai-allow" checked> 允许 AI 实际控制</label><label class="tiny">AI 上限</label><input type="number" id="ai-max" value="60" min="0" max="200" class="input tiny-input"></div>
-          <button class="btn btn-primary" id="btn-ai-save">保存配置</button>
+          <div class="row"><button class="btn btn-primary" id="btn-ai-save">保存配置</button><button class="btn" id="btn-ai-test">测试连接</button></div>
+          <div class="hint" id="ai-test-result">测试连接会向该端点发起一次真实请求（可能产生少量费用）。</div>
+          <div class="notice" id="ai-warning" style="display:none"></div>
           <hr>
           <div class="card-top"><h2>MCP 接入</h2></div>
           <pre class="code-block small" id="mcp-config">—</pre>

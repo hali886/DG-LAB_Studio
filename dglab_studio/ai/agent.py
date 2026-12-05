@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from .providers import SYSTEM_PROMPT, make_provider
+from .providers import DEFAULT_BASE_URL, DEFAULT_MODEL, SYSTEM_PROMPT, make_provider
 from .tools import AITools
 
 
@@ -21,10 +21,27 @@ class AIAgent:
         self.provider = make_provider(self.config)
 
     def as_dict(self) -> dict[str, Any]:
+        """给前端的状态：区分「用户配置的」与「实际生效的」提供者。"""
         ai = self.config.data.ai
-        return {"provider": self.provider.name, "model": ai.model,
-                "allow_control": ai.allow_control, "max_strength": ai.max_strength,
-                "tools": len(self.tools.list_tools())}
+        warnings: list[str] = []
+        if ai.provider == "openai":
+            if not ai.api_key:
+                warnings.append("未填写 API Key，已回落到离线规则引擎")
+            elif not ai.base_url:
+                warnings.append(f"未填写 Base URL，使用默认端点 {DEFAULT_BASE_URL}")
+        elif ai.provider not in ("local", "openai"):
+            warnings.append(f"未知提供者 {ai.provider!r}，当前使用离线规则引擎")
+        return {
+            "provider": self.provider.name,
+            "configured_provider": ai.provider,
+            "model": ai.model or (DEFAULT_MODEL if ai.provider == "openai" else ""),
+            "base_url": ai.base_url or (DEFAULT_BASE_URL if ai.provider == "openai" else ""),
+            "has_api_key": bool(ai.api_key),
+            "warnings": warnings,
+            "allow_control": ai.allow_control,
+            "max_strength": ai.max_strength,
+            "tools": len(self.tools.list_tools()),
+        }
 
     async def run(self, prompt: str) -> dict[str, Any]:
         if not prompt.strip():
