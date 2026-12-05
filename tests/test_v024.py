@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import dglab_studio.core.automation as automation_mod
 import dglab_studio.core.waveform as waveform_mod
+from dglab_studio import __version__
 from dglab_studio.about import about
 from dglab_studio.app import app
 from dglab_studio.config import store
@@ -105,7 +106,7 @@ def test_openapi_new_routes():
 
 def test_about_links():
     data = about()
-    assert data["version"] == "0.2.4"
+    assert data["version"] == __version__
     assert "afdian.com/a/YuzuCatStudio" in data["sponsor"]
     assert "hali886-mc@qq.com" in data["email"]
     assert "space.bilibili.com" in [l["url"] for l in data["links"] if l["key"] == "bilibili"][0]

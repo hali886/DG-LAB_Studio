@@ -179,6 +179,15 @@ class AIConfig:
     model: str = ""
     allow_control: bool = True   # 是否允许 AI 真的下发控制指令
     max_strength: int = 60       # AI 独立上限
+    # --- v0.2.5 ---
+    provider_preset: str = ""    # MODEL_PROVIDERS 的 key，仅用于 UI 记住选择
+    personas: list = field(default_factory=list)  # 用户自定义人设 [{id,name,prompt,icon}]
+    persona: str = "default"     # 当前人设 id（内置或自定义）
+    persona_text: str = ""       # 直接覆盖的自定义 system prompt（优先于人设）
+    context_rounds: int = 5      # 上下文轮数 0/3/5/10/20
+    temperature: float = 0.7     # 回复多样性 0~1.5
+    models: list = field(default_factory=list)    # 自动获取到的模型列表（缓存）
+    models_source: str = ""      # 上次获取模型的 URL，便于 UI 展示
 
 
 @dataclass

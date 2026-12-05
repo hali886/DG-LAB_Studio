@@ -116,10 +116,12 @@ class OpenAIProvider(AIProvider):
 
     name = "openai"
 
-    def __init__(self, base_url: str, api_key: str, model: str) -> None:
+    def __init__(self, base_url: str, api_key: str, model: str,
+                 temperature: float = 0.7) -> None:
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.model = model
+        self.temperature = max(0.0, min(2.0, float(temperature)))
 
     async def plan(self, prompt: str, tools: list[dict[str, Any]],
                    messages: list[dict[str, Any]] | None = None) -> dict[str, Any]:
@@ -133,7 +135,7 @@ class OpenAIProvider(AIProvider):
                 "parameters": t["inputSchema"],
             }} for t in tools],
             "tool_choice": "auto",
-            "temperature": 0.2,
+            "temperature": self.temperature,
         }
         url = f"{self.base_url}/chat/completions"
         headers = {"Authorization": f"Bearer {self.api_key}",
@@ -163,14 +165,31 @@ class OpenAIProvider(AIProvider):
                 "assistant_message": message}
 
 
+# 无需 API Key 的本地服务预设（v0.2.5）。只有显式选择这些预设、且 Base URL
+# 指向本机时才允许无 Key 直连；其余情况一律要求 Key，避免误连或回落异常。
+KEYLESS_PRESETS = frozenset({"ollama", "lmstudio", "vllm"})
+
+
+def keyless_local_allowed(ai: Any) -> bool:
+    """显式选择本地服务预设、且端点指向本机时，允许不带 API Key。"""
+    preset = str(getattr(ai, "provider_preset", "") or "")
+    base_url = str(getattr(ai, "base_url", "") or "")
+    local = "://127.0.0.1" in base_url or "://localhost" in base_url
+    return preset in KEYLESS_PRESETS and local
+
+
 def make_provider(config: Any) -> AIProvider:
     """按配置选择提供者。
 
     只要有 API Key 且 provider 不是 ``local`` 就启用自定义端点；未填
     Base URL / 模型时回落到默认值，避免用户「填了 Key 却没生效」。
+    v0.2.5：显式选择本地服务预设（Ollama / LM Studio / vLLM）且端点指向
+    本机时，允许无 Key 直连本地端点；其余缺少 Key 的情况回落离线引擎，
+    保持与旧版本一致的行为契约。
     """
     ai = config.data.ai
-    if ai.provider == "openai" and ai.api_key:
+    if ai.provider == "openai" and (ai.api_key or keyless_local_allowed(ai)):
         return OpenAIProvider(ai.base_url or DEFAULT_BASE_URL, ai.api_key,
-                              ai.model or DEFAULT_MODEL)
+                              ai.model or DEFAULT_MODEL,
+                              getattr(ai, "temperature", 0.7))
     return LocalProvider()

@@ -17,13 +17,18 @@
 - **没有蓝牙也能用**：内置 V3(9999) / V4(9998) 中继服务端，DG-LAB App 扫码即可接入；控制端也可连接外部中继。
 - **强模块化**：传输层 / 控制器 / 插件 / AI / API / UI 分层隔离，插件丢进 `plugins/` 即自动发现。
 - **插件管理页**：启用、禁用、热重载、配置持久化、自定义命令与自定义面板。
-- **AI 控制**：MCP 风格工具集（15 个工具）+ 离线规则引擎（无需 API Key）/ OpenAI 兼容接口，附 stdio MCP 桥。
+- **AI 控制**（v0.2.5 增强）：MCP 风格工具集（15 个工具）+ 离线规则引擎（无需 API Key）/ 兼容 18 家模型服务的自定义 API，Agent 聊天式界面、Token 自动获取模型、自定义人设，附 stdio MCP 桥。
 - **波形工坊**：内置官方呼吸/潮汐波形，支持导入官方 App `.pulse`、**zip 批量导入**、Canvas 绘制、导出为官方 8 字节 HEX 帧；波形可**自定义分类**。
 - **多设备并发**（v0.2.4）：同时连接多台主机与配件，切换活动设备、单独断开，急停作用于全部设备。
 - **AB 通道同步**（v0.2.4）：强度同步（同值 / 镜像）与波形同步（同值 / 镜像 / 偏移），对齐官方安卓 App。
 - **一键开火**（v0.2.4）：按住输出自定义强度或波形，松开自动恢复按下前的状态，带最长按住保护与失焦自动释放。
 - **设备联动与配件页**（v0.2.4）：事件规则引擎（如爪印按下 → 开火）、爪印 / 灵猫 / 负鼠具名指令，无硬件也能模拟验证。
 - **关于与赞助**（v0.2.4）：作者信息、仓库、GitHub 主页、邮箱、B 站与爱发电入口。
+- **Agent 聊天式 AI 界面**（v0.2.5）：左侧多会话栏、欢迎区人设切换、底部居中大输入框；会话保存在浏览器本地，可新建 / 切换 / 删除。
+- **弹窗式设置**（v0.2.5）：顶栏「⚙ 设置」一键打开覆盖式弹窗，左侧菜单 + 右侧内容 + Agent / Voice / Video 标签。
+- **模型自动发现**（v0.2.5）：内置 18 家服务预设，填入 API Token 后自动拉取 `/models` 并下拉选择；兼容 Ollama / LM Studio / vLLM 等本地无 Key 端点。
+- **自定义 AI 人设**（v0.2.5）：5 套内置 + 自定义 CRUD，上下文轮数与回复多样性可调；人设不影响安全护栏。
+- **可视化联动规则**（v0.2.5）：官方 App 风格触发器 / 条件 / 动作参数编辑器与 5 套可一键套用的玩法模板。
 - **程序化模式**：线性渐变、正弦呼吸、随机、节奏波形、平台维持。
 - **界面可定制**：CSS 变量主题、5 套预设、自定义配色、背景图 / 模糊 / 透明度。
 - **更新渠道走 GitHub**：**默认不检查更新**，仅在设置页手动触发。
@@ -54,14 +59,14 @@
 不想装 Python？直接下载打包好的单文件程序：
 
 - 前往 [Releases](https://github.com/hali886/DG-LAB_Studio/releases) 下载
-  `DG-LAB_Studio-v0.2.4-win64.exe`（单文件）或
-  `DG-LAB_Studio-v0.2.4-win64.zip`（便携包，含使用说明与 `.env.example`）。
+  `DG-LAB_Studio-v0.2.5-win64.exe`（单文件）或
+  `DG-LAB_Studio-v0.2.5-win64.zip`（便携包，含使用说明与 `.env.example`）。
 - 双击运行，稍等几秒后浏览器自动打开 `http://127.0.0.1:8765/`；
   **黑色控制台窗口是服务进程，关闭它即退出程序**。
 - 首次运行会在 exe 同目录生成 `userdata/`（配置、背景图、自制波形）与
   `plugins/`（放单个 `.py` 插件）。升级时只替换 exe，用户数据不会丢。
 - 自定义 AI API：把 `.env.example` 复制为 `.env` 填写 Key / Base URL / 模型，
-  或直接在网页「设置 → AI」里填写并测试连接；细节见 `README_WINDOWS.txt`。
+  或直接在「⚙ 设置 → AI」里填写并测试连接；细节见 `README_WINDOWS.txt`。
 - EXE 由 [Build Windows EXE 工作流](.github/workflows/build-exe.yml) 在
   `windows-latest` 上构建，上传前会做启动自检；Release 附带
   `SHA256SUMS.txt` 用于校验下载完整性。
@@ -70,8 +75,9 @@
 > **DG-LAB App + WebSocket 中继**（不需要电脑蓝牙）。确实需要蓝牙直连时，
 > 请用下面的 Python 源码版并额外安装 `bleak`。
 >
-> v0.2.4 便携版已内置「同步与开火」「设备与联动」「关于与赞助」页面，
-> 支持直接导入官方 App `.pulse` 波形与 zip 批量包；完整更新内容见
+> v0.2.5 便携版内置 Agent 聊天式 AI 界面、弹窗式设置、模型自动获取与
+> 可视化联动规则；v0.2.4 起的「同步与开火」「设备与联动」「关于与赞助」页面及
+> 官方 `.pulse` / zip 批量导入同样可用。完整更新内容见
 > [CHANGELOG.md](CHANGELOG.md)。
 
 想自己构建（在哪个平台构建就产出哪个平台的可执行文件）：
@@ -120,7 +126,7 @@ dglab-studio --demo
 python -m dglab_studio --demo
 ```
 
-浏览器打开 **http://127.0.0.1:8765/** ，左侧导航包含：控制台、连接与协议、波形工坊、插件管理、AI 助手、设置与更新，以及 v0.2.4 新增的**同步与开火、设备与联动、关于与赞助**。
+浏览器打开 **http://127.0.0.1:8765/** ，左侧导航包含：控制台、连接与协议、波形工坊、插件管理、AI 助手、同步与开火、设备与联动、关于与赞助；顶栏「⚙ 设置」打开 v0.2.5 的弹窗式设置界面。
 
 常用参数：
 
@@ -226,6 +232,7 @@ class HelloPlugin(Plugin):
 - 内置 **15 个 MCP 风格工具**：状态查询、协议列举、扫描、连接、强度、波形、程序模式、急停等。
 - 默认使用**离线规则引擎**（`local`），无需 API Key；也可接入**任意自定义 API**（OpenAI 兼容端点，见下节）。
 - `allow_control=false` 时 AI 只返回计划、不下发指令；AI 有**独立强度上限**（默认 60）。
+- v0.2.5 起支持 Agent 聊天式界面、多会话、模型自动发现、自定义人设、上下文轮数与回复多样性，详见下方 [v0.2.5 章节](#v025ai-界面模型自动发现与可视化联动)。
 - 附 `mcp_server.py`（stdio JSON-RPC 桥），可接入 Claude Desktop / Claude Code 等 MCP 客户端：
 
 ```json
@@ -249,9 +256,9 @@ class HelloPlugin(Plugin):
 
 ### 方式一：界面配置（推荐）
 
-「AI 助手 → AI 配置」：提供者选 **自定义 API（OpenAI 兼容）**，填 `Base URL` / `API Key` / `模型`，点 **测试连接** 确认可用，再点 **保存配置**。配置立即生效，无需重启。
+「⚙ 设置 → AI」：从 **18 家服务预设**里选一个（自动填 Base URL 与推荐模型），填入 `API Key`，点 **自动获取模型** 后从下拉列表选择（也可手填或搜索），再点 **保存配置**。配置立即生效，无需重启。v0.2.5 起还可在这里自定义人设、上下文轮数与回复多样性。
 
-`Base URL` 输入框带常见端点快捷选项，也可直接手填任意地址。`API Key` 只保存在进程内存里，**不写盘、不进 git**；已配置时输入框会提示「留空保持不变」。若配置不完整（例如漏填 Key），状态区会明确提示已回落到离线引擎，而不是静默失效。
+`API Key` 只保存在进程内存里，**不写盘、不进 git**；已配置时输入框会提示「留空保持不变」。若配置不完整（例如漏填 Key），状态区会明确提示已回落到离线引擎，而不是静默失效。**显式选择 Ollama / LM Studio / vLLM 本地预设时无需 API Key** 即可直连本机端点。
 
 ### 方式二：`.env` / 环境变量
 
@@ -275,11 +282,14 @@ DG_STUDIO_AI_MODEL=gpt-4o-mini
 | 通义千问 | `https://dashscope.aliyuncs.com/compatible-mode/v1` | 兼容模式 |
 | Moonshot | `https://api.moonshot.cn/v1` | |
 | 智谱 GLM | `https://open.bigmodel.cn/api/paas/v4` | |
-| Ollama（本机） | `http://127.0.0.1:11434/v1` | 需选支持 tools 的模型 |
-| LM Studio（本机） | `http://127.0.0.1:1234/v1` | |
+| 硅基流动 | `https://api.siliconflow.cn/v1` | `/models` 可列出全部开源模型 |
+| OpenRouter | `https://openrouter.ai/api/v1` | 一个 Key 访问数百个模型 |
+| Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai` | 兼容模式，`models/` 前缀自动去掉 |
+| Ollama（本机） | `http://127.0.0.1:11434/v1` | 需选支持 tools 的模型，无需 Key |
+| LM Studio（本机） | `http://127.0.0.1:1234/v1` | 无需 Key |
 | 自建 / vLLM | `http://<host>:<port>/v1` | 任意兼容实现 |
 
-> 端点只需实现 `POST {base_url}/chat/completions`，接受 `model` / `messages` / `tools` / `tool_choice`，返回 `choices[0].message.tool_calls`。**不支持 function calling 的端点无法驱动 AI 控制**（对话仍可用，但不会调用工具）；「测试连接」会明确提示这一点。
+> 端点只需实现 `POST {base_url}/chat/completions`，接受 `model` / `messages` / `tools` / `tool_choice`，返回 `choices[0].message.tool_calls`；提供 `GET {base_url}/models`（或 Ollama `/api/tags`）即可使用「自动获取模型」。**不支持 function calling 的端点无法驱动 AI 控制**（对话仍可用，但不会调用工具）；「测试连接」会明确提示这一点。
 
 ### 安全与排错
 
@@ -306,6 +316,58 @@ DG_STUDIO_UPDATE_REPO=hali886/DG-LAB_Studio
 DG_STUDIO_HTTP_PORT=8765
 DG_STUDIO_V3_PORT=9999
 DG_STUDIO_V4_PORT=9998
+```
+
+---
+
+## v0.2.5：AI 界面、模型自动发现与可视化联动
+
+v0.2.5 重做 AI 助手页与设置界面，并把联动规则改成官方 App 风格的可视化配置。完整清单见 [CHANGELOG.md](CHANGELOG.md)。
+
+### Agent 聊天式界面与多会话
+
+「AI 助手」改为深色极简 Agent 窗口：左侧会话栏、中央欢迎标题、底部居中大输入框、右上角「连接设备」。会话保存在浏览器 `localStorage`，可新建 / 切换 / 删除；每轮对话按配置的上下文轮数携带历史，`POST /api/ai/chat` 支持 `history` 数组（最多 20 条）。欢迎区可直接切换当前生效的人设。
+
+### 弹窗式设置
+
+顶栏「⚙ 设置」打开覆盖式弹窗，保持当前页面不被打断；采用「左侧菜单（账户 / 通用 / AI / 波形 / 场景 / 设备安全 / 数据 / 关于）+ 右侧内容 + 顶部 Agent / Voice / Video 标签」结构。
+
+### 18 家模型服务与自动发现
+
+`ai/catalog.py` 内置 18 家预设。选择预设自动填 Base URL 与推荐模型；填入 API Token 后 `POST /api/ai/models` 会请求一次 `GET {base_url}/models`，把结果缓存到配置供下拉选择，也可手填模型名或在搜索框过滤。
+
+返回体做了统一解析：`{"data":[{"id":...}]}`、`{"models":[{"name":"models/..."}]}`、`items`、`model_list`、字符串数组等；Ollama 原生 `/api/tags` 自动 fallback，Gemini `models/` 前缀自动去掉。该请求**只读、不改 provider、不保存 Token**。
+
+本地端点：显式选择 `ollama` / `lmstudio` / `vllm` 预设且 Base URL 指向本机时，无需 API Key 也能直连；未选预设的旧配置仍严格回落离线规则引擎。
+
+### 自定义人设与上下文
+
+5 套内置人设（标准助手 / 温柔陪伴 / 活泼互动 / 专业冷静 / 安全优先）+ 自定义人设 CRUD，也支持直接编辑覆盖 `persona_text`。优先级：`persona_text` > 自定义人设 > 内置人设 > 默认。新增 `context_rounds`（0–20）与 `temperature`（0–2）配置，后者随 OpenAI 兼容请求一起下发。人设只影响语气，所有控制仍经过 `SafetyGuard`。
+
+相关接口：`GET /api/ai/catalog`、`GET|POST /api/ai/models`、`GET|POST /api/ai/personas`、`POST /api/ai/personas/active`、`DELETE /api/ai/personas/{id}`。
+
+```bash
+# 填入 Token 后自动获取模型
+curl -X POST http://127.0.0.1:8765/api/ai/models \
+  -H 'Content-Type: application/json' \
+  -d '{"base_url":"https://api.openai.com/v1","api_key":"sk-..."}'
+
+# 新建自定义人设
+curl -X POST http://127.0.0.1:8765/api/ai/personas \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"我的玩法","prompt":"用活泼语气回复，遇到停止立即执行"}'
+```
+
+### 官方 App 风格可视化联动规则
+
+「设备与联动」页改为可视化编辑器：分组触发器 → 条件运算 → 动作参数表单 → 目标设备 / 冷却 / 启停。`GET /api/links` 一次返回 14 个分组触发器、8 个带参数 schema 的动作、8 种条件运算、5 套玩法模板，以及可用波形与设备列表，界面据此动态渲染。
+
+`POST /api/links/template` 可一键套用模板（一次加入多条规则，如「爪印按下 → 一键开火」）。原有规则的 topic / 条件 / 冷却匹配与 `POST /api/links/simulate` 模拟事件能力保持不变。
+
+```bash
+curl http://127.0.0.1:8765/api/links
+curl -X POST http://127.0.0.1:8765/api/links/template \
+  -H 'Content-Type: application/json' -d '{"template_id":"paw_fire"}'
 ```
 
 ---
@@ -345,7 +407,7 @@ curl -X POST http://127.0.0.1:8765/api/fire/release   # 松开，自动恢复
 
 ### 设备联动规则
 
-规则监听事件总线（`sensor.event` / `game.event` / `device.state` / `device.report`），按 `topic` + `match` + `when` 条件 + `cooldown` 匹配，触发一键开火按下 / 松开、设置或增减强度、播放波形、清空、停止、急停等动作。内置「爪印按下 → 一键开火」等示例；`POST /api/links/simulate` 可手动注入事件，**没有硬件也能验证整条链路**。
+规则监听事件总线（`sensor.event` / `game.event` / `device.state` / `device.report`），按 `topic` + `match` + `when` 条件 + `cooldown` 匹配，触发一键开火按下 / 松开、设置或增减强度、播放波形、清空、停止、急停等动作。内置「爪印按下 → 一键开火」等示例；`POST /api/links/simulate` 可手动注入事件，**没有硬件也能验证整条链路**。v0.2.5 起提供可视化编辑器与玩法模板。
 
 ### 配件控制
 
@@ -386,7 +448,7 @@ python -m dglab_studio --demo --no-browser
 python tests/smoke.py              # 47 项，含 V3/V4 中继真实 WebSocket 帧
 ```
 
-当前状态：单元测试 **22/22**（含 v0.2.4 专项用例）、端到端冒烟测试 **47/47** 全部通过。
+当前状态：单元测试 **36/36**（含 v0.2.4 / v0.2.5 专项用例）、端到端冒烟 **47/47**、v0.2.5 全链路 API **37/37**、Chromium 真实浏览器 **27/27** 全部通过。
 
 每次 `push` / Pull Request 都会由 GitHub Actions（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）在 Python **3.10 / 3.11 / 3.12** 上自动执行编译检查、单测与上述端到端冒烟测试（演示模式启动服务后跑 V3/V4 中继真实帧）。
 
@@ -402,11 +464,13 @@ dglab_studio/
 │   └── socket/         # V3/V4 中继服务端与控制端客户端
 ├── core/               # 控制器、安全护栏、波形库、程序化模式
 │   ├── pulse.py        # 官方 App .pulse 波形解析（v0.2.4）
-│   └── automation.py   # AB 同步 / 一键开火 / 设备联动规则引擎（v0.2.4）
+│   └── automation.py   # AB 同步 / 一键开火 / 设备联动规则引擎（v0.2.4 / v0.2.5 可视化目录）
 ├── plugins/            # 插件基类、管理器、内置插件
 ├── ai/                 # MCP 风格工具、Provider、Agent
+│   └── catalog.py      # 模型厂商预设 / 人设 / 模型自动发现（v0.2.5）
 ├── api/                # FastAPI HTTP / WebSocket 路由
-│   └── extras.py       # 多设备 / 同步 / 开火 / 联动 / 配件 / 关于（v0.2.4）
+│   ├── ai.py           # AI 对话 / 配置 / 模型 / 人设（v0.2.5 扩展）
+│   └── extras.py       # 多设备 / 同步 / 开火 / 联动 / 配件 / 关于（v0.2.4 / v0.2.5）
 ├── web/                # 本地 SPA（HTML / CSS / JS）
 ├── config.py           # 配置持久化
 ├── events.py           # 事件总线
@@ -415,7 +479,7 @@ dglab_studio/
 └── app.py              # 应用组装
 plugins/                # ← 你的自定义插件放这里（自动发现）
 waveforms/              # 内置波形
-tests/                  # 单测与冒烟测试（含 test_v024.py）
+tests/                  # 单测与冒烟测试（含 test_v024.py / test_v025.py）
 mcp_server.py           # MCP stdio 桥
 CHANGELOG.md            # 版本更新日志
 ```

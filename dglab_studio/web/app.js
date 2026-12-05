@@ -10,6 +10,13 @@ const state = {
   categories: [], activeCategory: '', sync: null, fire: null,
   devices: [], links: [], accessories: {}, simEvents: [],
   triggerPresets: [], actionTypes: {}, about: null, fireBusy: false,
+  // v0.2.5
+  aiProviders: [], aiPersonaPresets: [], aiCustomPersonas: [],
+  aiModels: [], aiPersona: 'default', aiContextRounds: 5, aiTemperature: 0.7,
+  agentSessions: [], activeSessionId: '', aiHistoryRef: null,
+  ruleTriggers: [], ruleActions: [], ruleTemplates: [], ruleOps: [],
+  linkWaves: [], linkDevices: [], ruleEditingId: '',
+  settingsPanel: 'ai', settingsTab: 'agent',
 };
 
 /* ---------------- 基础工具 ---------------- */
@@ -84,12 +91,15 @@ function renderThemeControls() {
 
 /* ---------------- 导航 ---------------- */
 function setPage(name) {
+  // v0.2.5：设置改为覆盖式弹窗，保持当前页面（Agent）不变
+  if (name === 'settings') { openSettings(); return; }
   $$('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + name));
   $$('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.page === name));
   if (name === 'waveforms') drawCanvas();
   if (name === 'sync') ok(() => Promise.all([loadSync(), loadFire()]))();
   if (name === 'link') ok(() => Promise.all([loadDevices(), loadLinks()]))();
   if (name === 'about') ok(() => loadAbout())();
+  if (name === 'ai') ok(() => loadAgent())();
 }
 
 /* ---------------- 状态 ---------------- */
@@ -122,6 +132,10 @@ function renderStatus(s) {
   $('#program-state').textContent = s.program?.running
     ? `运行中 · ${s.program.label || s.program.mode}` : '未运行';
   $('#program-state').classList.toggle('on', !!s.program?.running);
+  // v0.2.5：同步 Agent 页的左下角连接状态
+  const adot = $('#agent-dot'), atext = $('#agent-foot-text');
+  if (adot) adot.className = 'dot ' + (s.emergency_stop ? 'off' : cls);
+  if (atext) atext.textContent = s.emergency_stop ? '急停已触发' : (s.transport_key || '未连接');
 }
 let statusTimer = null;
 function scheduleStatus() {
@@ -292,15 +306,28 @@ async function loadPlugins() {
 
 /* ---------------- AI ---------------- */
 function renderChat() {
-  $('#chat-log').innerHTML = state.aiHistory.length ? state.aiHistory.map(m =>
+  const box = $('#chat-log');
+  const center = $('#agent-center');
+  const has = state.aiHistory.length > 0;
+  if (center) center.classList.toggle('has-messages', has);
+  box.innerHTML = has ? state.aiHistory.map(m =>
     `<div class="chat-msg user">${esc(m.prompt)}</div>
      <div class="chat-msg bot">${esc(m.reply)}<small>${(m.actions || []).map(a => a.tool).join(' · ') || '无工具调用'}</small></div>`).join('')
-    : '<div class="hint">试试：「把 A 设到 20」「A 加 5」「播放呼吸波形」「急停」</div>';
-  $('#chat-log').scrollTop = $('#chat-log').scrollHeight;
+    : '';
+  box.scrollTop = box.scrollHeight;
 }
 async function loadAI() {
-  const [info, tools] = await Promise.all([api('/api/ai/status'), api('/api/ai/tools')]);
+  const [info, tools, catalog] = await Promise.all([
+    api('/api/ai/status'), api('/api/ai/tools'), api('/api/ai/catalog')]);
   state.tools = tools.tools;
+  state.aiProviders = catalog.providers || [];
+  state.aiPersonaPresets = catalog.persona_presets || [];
+  state.aiCustomPersonas = catalog.custom_personas || [];
+  state.aiModels = info.models || [];
+  state.aiPersona = info.persona || 'default';
+  state.aiContextRounds = info.context_rounds ?? 5;
+  state.aiTemperature = info.temperature ?? 0.7;
+
   $('#ai-provider').textContent = info.provider + (info.warnings?.length ? ' ⚠' : '');
   $('#tool-count').textContent = state.tools.length + ' 个工具';
   $('#tool-grid').innerHTML = state.tools.map(t =>
@@ -320,6 +347,16 @@ async function loadAI() {
       env: { DG_STUDIO_URL: location.origin },
     } },
   }, null, 2);
+
+  // --- v0.2.5：厂商预设 / 模型 / 上下文 / 人设 ---
+  renderAIProviderPresets(info.provider_preset);
+  renderAIModels(info.model);
+  $('#ai-context').value = String(state.aiContextRounds);
+  $('#ai-temp').value = String(Math.round(state.aiTemperature * 100));
+  $('#ai-temp-label').textContent = Number(state.aiTemperature).toFixed(2);
+  renderAIPersonas(info);
+  const src = $('#ai-models-hint');
+  if (src && info.models_source) src.textContent = `模型列表来自 ${info.models_source} · 共 ${state.aiModels.length} 个`;
 }
 
 /* ---------------- 设置 / 更新 ---------------- */
@@ -508,13 +545,16 @@ function bindEvents() {
     scheduleStatus();
   });
 
-  // AI
+  // AI（v0.2.5：多会话上下文 + 扩展配置）
   const sendChat = ok(async () => {
-    const prompt = $('#ai-prompt').value.trim(); if (!prompt) return;
-    $('#ai-prompt').value = '';
-    state.aiHistory.push({ prompt, reply: '思考中…', actions: [] }); renderChat();
-    const r = await post('/api/ai/chat', { prompt });
+    const input = $('#ai-prompt');
+    const text = input.value.trim(); if (!text) return;
+    input.value = '';
+    const history = state.aiHistory.slice(-20).map(m => ({ prompt: m.prompt, reply: m.reply }));
+    state.aiHistory.push({ prompt: text, reply: '思考中…', actions: [] }); renderChat();
+    const r = await post('/api/ai/chat', { prompt: text, history });
     state.aiHistory[state.aiHistory.length - 1] = r; renderChat(); scheduleStatus();
+    saveAgentSessions();
   });
   $('#btn-ai-send').onclick = sendChat;
   $('#ai-prompt').onkeydown = (e) => { if (e.key === 'Enter') sendChat(); };
@@ -523,6 +563,10 @@ function bindEvents() {
       provider: $('#ai-provider-select').value, base_url: $('#ai-base-url').value.trim(),
       api_key: $('#ai-key').value, model: $('#ai-model').value.trim(),
       allow_control: $('#ai-allow').checked, max_strength: Number($('#ai-max').value),
+      provider_preset: $('#ai-preset').value,
+      context_rounds: Number($('#ai-context').value),
+      temperature: Number($('#ai-temp').value) / 100,
+      models: state.aiModels,
     });
     $('#ai-key').value = '';
     await loadAI();
@@ -603,7 +647,9 @@ async function init() {
     await Promise.all([loadStatus(), loadTransports(), loadWaves(), loadPlugins(), loadAI(), loadUpdateInfo()]);
     fillSafety(); await loadPair(); await loadRelay();
     await loadV024();
-    bindEvents(); drawCanvas(); renderChat(); connectLive();
+    loadAgentSessions();
+    await loadV025();
+    bindEvents(); bindV025(); drawCanvas(); renderChat(); connectLive();
   } catch (e) {
     toast('初始化失败: ' + e.message, true);
     console.error(e);
@@ -750,17 +796,63 @@ async function loadLinks() {
   const d = await api('/api/links');
   state.links = d.rules; state.triggerPresets = d.trigger_presets;
   state.actionTypes = d.action_types; state.simEvents = d.simulate_events;
+  // v0.2.5：官方 App 风格的可视化目录
+  state.ruleTriggers = d.trigger_catalog || state.triggerPresets;
+  state.ruleActions = d.action_catalog || [];
+  state.ruleTemplates = d.templates || [];
+  state.ruleOps = d.condition_ops || [];
+  state.linkWaves = d.waves || [];
+  state.linkDevices = d.devices || [];
   renderLinks(); renderLinkForms();
+}
+function describeTrigger(tr) {
+  if (!tr) return '任意事件';
+  const cat = (state.ruleTriggers || []).find(
+    c => JSON.stringify(c.trigger) === JSON.stringify(tr));
+  if (cat) return cat.label || cat.name || '事件';
+  const parts = [tr.topic || '*'];
+  const m = tr.match || {};
+  if (m.device) parts.push(String(m.device).replace('ble_', ''));
+  if (m.event) parts.push(m.event);
+  if (m.type) parts.push(m.type);
+  return parts.join(' · ');
+}
+function describeAction(ac) {
+  const spec = (state.ruleActions || []).find(a => a.type === ac.type);
+  const label = spec?.label || state.actionTypes?.[ac.type] || ac.type || '?';
+  const extras = [];
+  if (ac.value != null) extras.push(String(ac.value));
+  if (ac.delta != null) extras.push((ac.delta > 0 ? '+' : '') + ac.delta);
+  if (ac.key) extras.push(ac.key);
+  if (ac.channel) extras.push(ac.channel + ' 通道');
+  return label + (extras.length ? '（' + extras.join(' · ') + '）' : '');
 }
 function renderLinks() {
   $('#link-count').textContent = state.links.length + ' 条';
-  $('#link-rules').innerHTML = state.links.length ? state.links.map(r => `
-    <div class="link-rule">
-      <label class="switch"><input type="checkbox" data-link-toggle="${esc(r.id)}" ${r.enabled ? 'checked' : ''}><span class="track"></span></label>
-      <div class="link-rule-body"><b>${esc(r.name)}</b>
-        <div class="hint">${esc((r.trigger || {}).topic || '*')} → ${esc((r.action || {}).type || '?')} · 冷却 ${r.cooldown}s</div></div>
-      <button class="btn btn-sm btn-ghost" data-link-del="${esc(r.id)}">删除</button>
-    </div>`).join('') : '<div class="hint">还没有联动规则，在下方添加一条。</div>';
+  $('#link-rules').innerHTML = state.links.length ? state.links.map(r => {
+    const tr = r.trigger || {}, ac = r.action || {};
+    const when = tr.when
+      ? `${tr.when.field || '字段'} ${tr.when.op || ''} ${tr.when.value ?? ''}`.trim()
+      : '匹配即触发';
+    const dev = ac.device_id ? ac.device_id : '活动设备';
+    return `<div class="rule-link-card ${r.enabled ? '' : 'disabled'}">
+      <div class="rule-link-head">
+        <label class="switch"><input type="checkbox" data-link-toggle="${esc(r.id)}" ${r.enabled ? 'checked' : ''}><span class="track"></span></label>
+        <b>${esc(r.name)}</b><span class="badge">${r.enabled ? '启用' : '停用'}</span>
+      </div>
+      <div class="rule-link-flow">
+        <span class="rule-chip trigger">当 · ${esc(describeTrigger(tr))}</span>
+        <span class="rule-arrow">→</span><span class="rule-chip">${esc(when)}</span>
+        <span class="rule-arrow">→</span><span class="rule-chip action">${esc(describeAction(ac))}</span>
+        <span class="rule-arrow">→</span><span class="rule-chip">${esc(dev)} · 冷却 ${r.cooldown}s</span>
+      </div>
+      <div class="rule-link-actions">
+        <button class="btn btn-sm" data-rule-edit="${esc(r.id)}">✎ 编辑</button>
+        <button class="btn btn-sm" data-rule-copy="${esc(r.id)}">⧉ 复制</button>
+        <button class="btn btn-sm btn-ghost" data-link-del="${esc(r.id)}">删除</button>
+      </div>
+    </div>`;
+  }).join('') : '<div class="hint">还没有联动规则，点「新建规则」或套用下方玩法模板。</div>';
   $$('[data-link-toggle]').forEach(el => el.onchange = ok(async () => {
     await api('/api/links/' + encodeURIComponent(el.dataset.linkToggle), {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
@@ -772,12 +864,47 @@ function renderLinks() {
     await api('/api/links/' + encodeURIComponent(el.dataset.linkDel), { method: 'DELETE' });
     await loadLinks(); toast('规则已删除');
   }));
+  $$('[data-rule-edit]').forEach(el => el.onclick = () => openRuleEditor(el.dataset.ruleEdit));
+  $$('[data-rule-copy]').forEach(el => el.onclick = ok(async () => {
+    const r = state.links.find(x => x.id === el.dataset.ruleCopy);
+    if (!r) return;
+    await post('/api/links', { name: (r.name || '规则') + ' 副本',
+      enabled: r.enabled, cooldown: r.cooldown, trigger: r.trigger, action: r.action });
+    await loadLinks(); toast('规则已复制');
+  }));
 }
 function renderLinkForms() {
-  $('#link-trigger').innerHTML = state.triggerPresets.map((p, i) =>
-    `<option value="${i}">${esc(p.label)}</option>`).join('');
-  $('#link-action').innerHTML = Object.entries(state.actionTypes).map(([k, v]) =>
-    `<option value="${esc(k)}">${esc(v)}</option>`).join('');
+  // 玩法模板
+  $('#rule-templates').innerHTML = (state.ruleTemplates || []).map(t => `
+    <div class="rule-template"><span class="tpl-tag">${esc(t.group || '玩法')}</span>
+      <b>${esc(t.name)}</b><div class="hint">${esc(t.desc)}</div>
+      <button class="btn btn-sm btn-primary" data-tpl="${esc(t.id)}">套用（${(t.rules || []).length} 条规则）</button>
+    </div>`).join('') || '<div class="hint">暂无模板</div>';
+  $$('[data-tpl]').forEach(el => el.onclick = ok(async () => {
+    const r = await post('/api/links/template', { template_id: el.dataset.tpl });
+    $('#link-result').textContent = `已套用模板，新增 ${r.count} 条规则`;
+    await loadLinks(); toast(`已添加 ${r.count} 条规则`);
+  }));
+
+  // 规则编辑器下拉（按分组）
+  const tg = {};
+  (state.ruleTriggers || []).forEach(t => { (tg[t.group || '其他'] ||= []).push(t); });
+  $('#rule-trigger').innerHTML = Object.entries(tg).map(([g, items]) =>
+    `<optgroup label="${esc(g)}">${items.map(t =>
+      `<option value="${esc(t.id || t.topic || '')}">${esc(t.label || t.name || t.topic)}</option>`).join('')}</optgroup>`).join('');
+  const ag = {};
+  (state.ruleActions || []).forEach(a => { (ag[a.group || '其他'] ||= []).push(a); });
+  $('#rule-action').innerHTML = Object.entries(ag).map(([g, items]) =>
+    `<optgroup label="${esc(g)}">${items.map(a =>
+      `<option value="${esc(a.type)}">${esc(a.label)}</option>`).join('')}</optgroup>`).join('');
+  $('#rule-when-op').innerHTML = (state.ruleOps || []).map(o =>
+    `<option value="${esc(o.op)}">${esc(o.label)}</option>`).join('');
+  $('#rule-device').innerHTML = '<option value="">活动设备（默认）</option>' +
+    (state.linkDevices || []).map(d =>
+      `<option value="${esc(d.id)}">${esc(d.label)} · ${esc(d.id)}</option>`).join('');
+  renderRuleActionParams();
+
+  // 模拟配件事件（沿用 v0.2.4）
   $('#simulate-buttons').innerHTML = state.simEvents.map((e, i) =>
     `<button class="btn btn-sm" data-sim="${i}">${esc(e.label)}</button>`).join('');
   $$('[data-sim]').forEach(el => el.onclick = ok(async () => {
@@ -873,24 +1000,391 @@ function bindV024() {
     await Promise.all([loadDevices(), loadLinks()]); toast('已刷新');
   });
   $('#accessory-device').onchange = () => renderAccessoryCommands();
+  // v0.2.5：联动规则改由 bindV025Links() 接管（可视化规则编辑器）
+  bindV025Links();
+}
 
-  // 联动规则
-  $('#btn-link-add').onclick = ok(async () => {
-    const preset = state.triggerPresets[Number($('#link-trigger').value)] || {};
-    const type = $('#link-action').value;
-    const param = $('#link-param').value.trim();
-    const action = { type };
-    if (type === 'set_strength') { action.value = Number(param) || 30; action.channel = 'A'; }
-    else if (type === 'add_strength') { action.delta = Number(param) || 5; action.channel = 'A'; }
-    else if (type === 'play_waveform') { action.key = param || 'breath'; action.channel = 'A'; action.loop = false; }
-    else if (type === 'clear') { action.channel = 'A'; }
-    const r = await post('/api/links', {
-      name: $('#link-name').value.trim() || `${preset.label || '事件'} → ${state.actionTypes[type] || type}`,
-      enabled: true, cooldown: 0.5, trigger: preset.trigger || { topic: 'sensor.event' }, action,
-    });
-    $('#link-name').value = ''; $('#link-result').textContent = '已添加：' + r.rule.name;
-    await loadLinks(); toast('联动规则已添加');
+/* ---------------- v0.2.5：Agent 会话 / 设置弹窗 / 模型与人设 / 规则编辑器 ---------------- */
+const AGENT_STORE_KEY = 'dglab_agent_sessions_v1';
+
+function currentAgentSession() {
+  return state.agentSessions.find(s => s.id === state.activeSessionId) || null;
+}
+function loadAgentSessions() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(AGENT_STORE_KEY) || '[]');
+    state.agentSessions = Array.isArray(raw)
+      ? raw.filter(s => s && Array.isArray(s.messages)) : [];
+  } catch (_) { state.agentSessions = []; }
+  if (!state.agentSessions.length) {
+    state.agentSessions = [{ id: 's_' + Date.now(), name: '新对话', messages: [] }];
+  }
+  state.activeSessionId = state.agentSessions[0].id;
+  state.aiHistory = state.agentSessions[0].messages;
+  renderAgentSessions(); renderChat();
+}
+function saveAgentSessions() {
+  const s = currentAgentSession();
+  if (s && s.messages.length) {
+    s.name = String(s.messages[0].prompt || '').slice(0, 16) || '新对话';
+  }
+  try {
+    localStorage.setItem(AGENT_STORE_KEY,
+      JSON.stringify(state.agentSessions.slice(0, 30)));
+  } catch (_) { /* 忽略隐私模式等写入失败 */ }
+  renderAgentSessions();
+}
+function renderAgentSessions() {
+  const box = $('#agent-sessions'); if (!box) return;
+  box.innerHTML = state.agentSessions.map(s => `
+    <div class="agent-session ${s.id === state.activeSessionId ? 'active' : ''}" data-sid="${esc(s.id)}">
+      <span class="s-name">${esc(s.name || '新对话')}</span>
+      <button class="s-del" data-sdel="${esc(s.id)}" title="删除会话">×</button>
+    </div>`).join('');
+  $$('.agent-session', box).forEach(el => el.onclick = (e) => {
+    if (e.target.closest('[data-sdel]')) return;
+    switchAgentSession(el.dataset.sid);
+  });
+  $$('[data-sdel]', box).forEach(el => el.onclick = (e) => {
+    e.stopPropagation(); deleteAgentSession(el.dataset.sdel);
   });
 }
+function switchAgentSession(id) {
+  const s = state.agentSessions.find(x => x.id === id); if (!s) return;
+  state.activeSessionId = id; state.aiHistory = s.messages;
+  renderAgentSessions(); renderChat();
+}
+function newAgentSession() {
+  const s = { id: 's_' + Date.now() + Math.random().toString(36).slice(2, 6),
+              name: '新对话', messages: [] };
+  state.agentSessions.unshift(s);
+  state.activeSessionId = s.id; state.aiHistory = s.messages;
+  saveAgentSessions(); renderChat();
+  const i = $('#ai-prompt'); if (i) i.focus();
+}
+function deleteAgentSession(id) {
+  state.agentSessions = state.agentSessions.filter(x => x.id !== id);
+  if (!state.agentSessions.length) {
+    state.agentSessions = [{ id: 's_' + Date.now(), name: '新对话', messages: [] }];
+  }
+  if (state.activeSessionId === id) {
+    state.activeSessionId = state.agentSessions[0].id;
+    state.aiHistory = state.agentSessions[0].messages;
+  }
+  saveAgentSessions(); renderChat();
+}
+
+/* --- AI 厂商预设 / 模型自动获取 --- */
+function renderAIProviderPresets(current) {
+  const sel = $('#ai-preset'); if (!sel) return;
+  sel.innerHTML = '<option value="">（自定义 / 不选择）</option>' +
+    state.aiProviders.map(p => `<option value="${esc(p.key)}">${esc(p.label)}</option>`).join('');
+  sel.value = current || '';
+  updatePresetNote();
+}
+function updatePresetNote() {
+  const el = $('#ai-preset-note'); if (!el) return;
+  const p = state.aiProviders.find(x => x.key === $('#ai-preset').value);
+  el.textContent = p
+    ? `${p.label} · ${p.base_url || '需手填 Base URL'}${p.needs_key ? ' · 需要 API Key' : ' · 本地无需 Key'}${p.note ? ' · ' + p.note : ''}`
+    : '可手动填写任意 OpenAI 兼容端点（需实现 /models 与 /chat/completions）。';
+}
+function renderAIModels(current) {
+  const sel = $('#ai-models'); if (!sel) return;
+  const q = ($('#ai-model-search')?.value || '').toLowerCase();
+  const list = (state.aiModels || []).filter(m => !q || String(m).toLowerCase().includes(q));
+  sel.innerHTML = '<option value="">（选择模型，也可在下方手填）</option>' +
+    list.map(m => `<option value="${esc(m)}" ${m === current ? 'selected' : ''}>${esc(m)}</option>`).join('');
+  if (current && list.includes(current)) sel.value = current;
+}
+async function fetchAIModels(silent = false) {
+  const box = $('#ai-models-hint');
+  if (!silent) { box.style.color = 'var(--text-muted)'; box.textContent = '正在获取模型列表…'; }
+  const r = await post('/api/ai/models', {
+    base_url: $('#ai-base-url').value.trim(), api_key: $('#ai-key').value,
+  });
+  if (r.ok) {
+    state.aiModels = r.models || [];
+    renderAIModels($('#ai-model').value.trim());
+    box.style.color = 'var(--success)';
+    box.textContent = `✓ 获取到 ${r.count} 个模型${r.url ? ' · ' + r.url : ''}；请选择或搜索`;
+  } else {
+    box.style.color = 'var(--danger)';
+    box.textContent = `✗ ${r.error}${r.hint ? ' · ' + r.hint : ''}`;
+  }
+  return r;
+}
+
+/* --- AI 人设 --- */
+function allPersonas() {
+  return [...(state.aiPersonaPresets || []).map(p => ({ ...p, builtin: true })),
+          ...(state.aiCustomPersonas || [])];
+}
+function renderAIPersonas(info) {
+  const list = allPersonas();
+  const cur = info?.persona || state.aiPersona || 'default';
+  const opts = list.map(p =>
+    `<option value="${esc(p.id)}">${esc(p.icon || '✎')} ${esc(p.name)}${p.builtin ? '（内置）' : ''}</option>`).join('');
+  const sp = $('#ai-persona'), ap = $('#agent-persona');
+  if (sp) { sp.innerHTML = opts; sp.value = cur; }
+  if (ap) { ap.innerHTML = opts; ap.value = cur; }
+  const item = list.find(p => p.id === cur) || list[0];
+  const text = info?.persona_text || item?.prompt || '';
+  const nameEl = $('#ai-persona-name'), promptEl = $('#ai-persona-prompt');
+  if (nameEl) nameEl.value = item?.name || '';
+  if (promptEl) promptEl.value = text;
+  const pill = $('#agent-persona-pill');
+  if (pill) pill.textContent = `${item?.icon || '✦'} ${info?.persona_name || item?.name || '标准助手'}`;
+  const hint = $('#ai-persona-hint');
+  if (hint) hint.textContent = info?.persona_text
+    ? '当前使用直接编辑的自定义 Prompt（点「恢复内置默认」可清除覆盖）'
+    : `当前人设：${item?.name || '标准助手'}${item?.desc ? ' · ' + item.desc : ''}`;
+  const sub = $('#agent-welcome-sub');
+  if (sub) sub.textContent = `当前人设「${info?.persona_name || item?.name || '标准助手'}」· 输入指令即可控制设备`;
+}
+
+/* --- 设置弹窗 --- */
+function applySettingsView() {
+  const isAgent = state.settingsTab === 'agent';
+  $$('#settings-menu button').forEach(b =>
+    b.classList.toggle('active', b.dataset.panel === state.settingsPanel));
+  $$('#settings-tabs button').forEach(b =>
+    b.classList.toggle('active', b.dataset.tab === state.settingsTab));
+  $$('.settings-panel').forEach(p =>
+    p.classList.toggle('active', isAgent && p.dataset.panel === state.settingsPanel));
+  const ph = $('#settings-placeholder');
+  if (ph) {
+    ph.hidden = isAgent;
+    $('#settings-placeholder-title').textContent = state.settingsTab === 'voice' ? 'Voice' : 'Video';
+  }
+  const scroll = $('#settings-scroll'); if (scroll) scroll.scrollTop = 0;
+}
+function switchSettingsPanel(panel) { state.settingsPanel = panel; applySettingsView(); }
+function switchSettingsTab(tab) { state.settingsTab = tab; applySettingsView(); }
+function openSettings(panel) {
+  const modal = $('#settings-modal'); if (!modal) return;
+  modal.hidden = false;
+  if (panel) state.settingsPanel = panel;
+  state.settingsTab = 'agent';
+  applySettingsView();
+  ok(() => Promise.all([loadAI(), loadUpdateInfo()]))();
+}
+function closeSettings() { const m = $('#settings-modal'); if (m) m.hidden = true; }
+
+/* --- 可视化规则编辑器 --- */
+function renderRuleActionParams(values) {
+  const type = $('#rule-action').value;
+  const spec = (state.ruleActions || []).find(a => a.type === type);
+  const box = $('#rule-action-params'); if (!box) return;
+  const params = spec?.params || [];
+  if (!params.length) { box.innerHTML = '<div class="hint">该动作无需额外参数</div>'; return; }
+  box.innerHTML = params.map(p => {
+    const cur = values?.[p.key] ?? p.default ?? '';
+    let input;
+    if (p.type === 'select' || p.type === 'wave') {
+      const opts = p.type === 'wave' ? (state.linkWaves || []) : (p.options || []);
+      input = `<select class="input" data-rparam="${esc(p.key)}">${opts.map(o =>
+        `<option value="${esc(o)}" ${String(o) === String(cur) ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+    } else if (p.type === 'bool') {
+      input = `<label class="check"><input type="checkbox" data-rparam="${esc(p.key)}" ${cur ? 'checked' : ''}> 开启</label>`;
+    } else {
+      input = `<input class="input" data-rparam="${esc(p.key)}" type="${p.type === 'int' ? 'number' : 'text'}" value="${esc(cur)}">`;
+    }
+    return `<label class="tiny">${esc(p.label)}</label>${input}`;
+  }).join('');
+}
+function openRuleEditor(id) {
+  state.ruleEditingId = id || '';
+  const card = $('#rule-editor-card'); if (!card) return;
+  card.hidden = false;
+  const r = id ? state.links.find(x => x.id === id) : null;
+  $('#rule-editor-title').textContent = r ? '编辑联动规则' : '新建联动规则';
+  $('#rule-name').value = r?.name || '';
+  $('#rule-cooldown').value = r?.cooldown ?? 0.5;
+  $('#rule-enabled').checked = r ? !!r.enabled : true;
+  const tr = r?.trigger;
+  const cat = (state.ruleTriggers || []).find(t =>
+    JSON.stringify(t.trigger) === JSON.stringify(tr));
+  $('#rule-trigger').value = cat?.id || state.ruleTriggers[0]?.id || '';
+  const when = tr?.when || {};
+  $('#rule-when-field').value = when.field || '';
+  $('#rule-when-op').value = when.op || '';
+  $('#rule-when-value').value = when.value ?? '';
+  $('#rule-action').value = r?.action?.type || state.ruleActions[0]?.type || 'stop';
+  renderRuleActionParams(r?.action || {});
+  $('#rule-device').value = r?.action?.device_id || '';
+  $('#rule-editor-hint').textContent = r ? '修改后点「保存规则」立即生效' : '填好后点「保存规则」';
+  card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function closeRuleEditor() {
+  const card = $('#rule-editor-card'); if (card) card.hidden = true;
+  state.ruleEditingId = '';
+}
+function collectRuleForm() {
+  const triggerId = $('#rule-trigger').value;
+  const cat = (state.ruleTriggers || []).find(t => t.id === triggerId);
+  const trigger = cat ? JSON.parse(JSON.stringify(cat.trigger)) : { topic: 'sensor.event' };
+  const field = $('#rule-when-field').value.trim();
+  const op = $('#rule-when-op').value;
+  const raw = $('#rule-when-value').value.trim();
+  if (field && op) {
+    let v = raw;
+    if (/^-?\d+(\.\d+)?$/.test(raw)) v = Number(raw);
+    else if (raw === 'true') v = true;
+    else if (raw === 'false') v = false;
+    trigger.when = { field, op, value: v };
+  } else if (!op) {
+    delete trigger.when;
+  }
+  const type = $('#rule-action').value;
+  const action = { type };
+  const spec = (state.ruleActions || []).find(a => a.type === type);
+  $$('[data-rparam]').forEach(el => {
+    const k = el.dataset.rparam;
+    const p = (spec?.params || []).find(x => x.key === k);
+    let v = el.type === 'checkbox' ? el.checked : el.value;
+    if (p?.type === 'int') v = Number(v) || 0;
+    action[k] = v;
+  });
+  const dev = $('#rule-device').value;
+  if (dev) action.device_id = dev;
+  return {
+    name: $('#rule-name').value.trim() || '新联动规则',
+    enabled: $('#rule-enabled').checked,
+    cooldown: Number($('#rule-cooldown').value) || 0.5,
+    trigger, action,
+  };
+}
+
+/* --- 绑定 --- */
+function bindV025Links() {
+  $('#btn-rule-new').onclick = () => openRuleEditor('');
+  $('#btn-rule-close').onclick = closeRuleEditor;
+  $('#btn-rule-cancel').onclick = closeRuleEditor;
+  $('#btn-rule-refresh').onclick = ok(async () => { await loadLinks(); toast('已刷新规则'); });
+  $('#rule-action').onchange = () => renderRuleActionParams();
+  $('#btn-rule-save').onclick = ok(async () => {
+    const body = collectRuleForm();
+    if (state.ruleEditingId) {
+      await api('/api/links/' + encodeURIComponent(state.ruleEditingId), {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    } else {
+      await post('/api/links', body);
+    }
+    closeRuleEditor(); await loadLinks(); toast('联动规则已保存');
+  });
+}
+function bindV025AI() {
+  $('#ai-preset').onchange = () => {
+    const p = state.aiProviders.find(x => x.key === $('#ai-preset').value);
+    updatePresetNote();
+    if (p && p.base_url) {
+      $('#ai-base-url').value = p.base_url;
+      if (p.default_model && !$('#ai-model').value.trim()) $('#ai-model').value = p.default_model;
+      $('#ai-provider-select').value = 'openai';
+    }
+  };
+  $('#btn-ai-fetch-models').onclick = ok(() => fetchAIModels());
+  let keyTimer = null, lastKey = '';
+  $('#ai-key').addEventListener('input', () => {
+    clearTimeout(keyTimer);
+    const key = $('#ai-key').value.trim();
+    if (!key || key === lastKey) return;
+    keyTimer = setTimeout(() => {
+      if (!$('#ai-base-url').value.trim()) return;
+      lastKey = key;
+      ok(() => fetchAIModels(true))();
+    }, 1200);
+  });
+  $('#ai-models').onchange = () => { const v = $('#ai-models').value; if (v) $('#ai-model').value = v; };
+  $('#ai-model-search').oninput = () => renderAIModels($('#ai-model').value.trim());
+  $('#ai-temp').oninput = () =>
+    $('#ai-temp-label').textContent = (Number($('#ai-temp').value) / 100).toFixed(2);
+
+  $('#ai-persona').onchange = ok(async () => {
+    const id = $('#ai-persona').value;
+    const item = allPersonas().find(p => p.id === id);
+    $('#ai-persona-name').value = item?.name || '';
+    $('#ai-persona-prompt').value = item?.prompt || '';
+    await post('/api/ai/personas/active', { persona: id, persona_text: '' });
+    await loadAI(); toast('已切换 AI 人设');
+  });
+  $('#agent-persona').onchange = ok(async () => {
+    await post('/api/ai/personas/active',
+      { persona: $('#agent-persona').value, persona_text: '' });
+    await loadAI(); toast('已切换 AI 人设');
+  });
+  $('#btn-persona-save').onclick = ok(async () => {
+    const id = $('#ai-persona').value;
+    const name = $('#ai-persona-name').value.trim();
+    const text = $('#ai-persona-prompt').value.trim();
+    if (!text) { toast('请填写人设 Prompt', true); return; }
+    if (state.aiPersonaPresets.some(p => p.id === id)) {
+      await post('/api/ai/personas/active', { persona: id, persona_text: text });
+      toast('已按内置人设启用，并使用编辑后的 Prompt');
+    } else {
+      await post('/api/ai/personas', { id, name: name || '自定义人设', prompt: text });
+      await post('/api/ai/personas/active', { persona: id, persona_text: '' });
+      toast('自定义人设已保存并启用');
+    }
+    await loadAI();
+  });
+  $('#btn-persona-new').onclick = ok(async () => {
+    const name = window.prompt('新的人设名称：', '我的助手');
+    if (!name || !name.trim()) return;
+    const text = $('#ai-persona-prompt').value.trim() ||
+      '你是 DG-LAB Studio 的设备控制助手，请简洁、安全地执行控制指令。';
+    const r = await post('/api/ai/personas', { name: name.trim(), prompt: text });
+    await post('/api/ai/personas/active', { persona: r.persona.id, persona_text: '' });
+    await loadAI(); toast('已新建并启用人设');
+  });
+  $('#btn-persona-del').onclick = ok(async () => {
+    const id = $('#ai-persona').value;
+    if (state.aiPersonaPresets.some(p => p.id === id)) { toast('内置人设不可删除', true); return; }
+    await api('/api/ai/personas/' + encodeURIComponent(id), { method: 'DELETE' });
+    await loadAI(); toast('自定义人设已删除');
+  });
+  $('#btn-persona-reset').onclick = ok(async () => {
+    await post('/api/ai/personas/active',
+      { persona: $('#ai-persona').value || 'default', persona_text: '' });
+    await loadAI(); toast('已恢复所选人设的默认 Prompt');
+  });
+
+  $('#btn-open-settings').onclick = () => openSettings();
+  $('#btn-open-settings-page').onclick = () => openSettings();
+  $('#btn-settings-close').onclick = closeSettings;
+  $('#settings-modal').onclick = (e) => { if (e.target.id === 'settings-modal') closeSettings(); };
+  $('#settings-menu').onclick = (e) => {
+    const b = e.target.closest('button'); if (b) switchSettingsPanel(b.dataset.panel);
+  };
+  $('#settings-tabs').onclick = (e) => {
+    const b = e.target.closest('button'); if (b) switchSettingsTab(b.dataset.tab);
+  };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSettings(); });
+  [['btn-settings-goto-wave', 'waveforms'], ['btn-settings-goto-sync', 'sync'],
+   ['btn-settings-goto-link', 'link'], ['btn-settings-goto-about', 'about']].forEach(([id, page]) => {
+    const el = $('#' + id); if (el) el.onclick = () => { closeSettings(); setPage(page); };
+  });
+
+  $('#btn-agent-new').onclick = () => newAgentSession();
+  $('#btn-agent-collapse').onclick = () => {
+    const s = $('.agent-shell'); if (s) s.classList.toggle('collapsed');
+  };
+  $('#btn-agent-tools').onclick = () => { const p = $('#tool-grid'); if (p) p.hidden = !p.hidden; };
+  $('#btn-agent-connect').onclick = () => {
+    setPage('connect'); toast('请在「连接与协议」页选择协议并连接');
+  };
+  $('#btn-agent-persona-edit').onclick = () => openSettings('ai');
+}
+
+async function loadAgent() { await loadAI(); }
+async function loadV025() {
+  applySettingsView();
+  const v = $('#settings-version');
+  if (v && state.config?.version) v.textContent = state.config.version;
+}
+function bindV025() { bindV025AI(); }
 
 init();

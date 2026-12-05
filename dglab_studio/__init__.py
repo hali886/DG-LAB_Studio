@@ -12,7 +12,7 @@
 （蓝牙 / 无线中继 / 模拟）都可替换，上层 API 保持一致。
 """
 
-__version__ = "0.2.4"
+__version__ = "0.2.5"
 __app_name__ = "DG-LAB Studio"
 
 from . import protocols  # noqa: F401  确保协议注册

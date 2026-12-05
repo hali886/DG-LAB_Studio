@@ -328,3 +328,156 @@ label.tiny { display: block; margin: 10px 0 4px; }
 .about-link b { display: block; font-size: 12.5px; }
 .about-link span { display: block; font-size: 10.5px; color: var(--text-muted); margin-top: 2px; }
 
+/* ---------- v0.2.5：Agent 聊天界面 ---------- */
+.agent-page { padding: 0; overflow: hidden; }
+.agent-page.active { display: flex; }
+.agent-shell { display: flex; width: 100%; height: 100%; min-height: 0; }
+.agent-sidebar {
+  width: 232px; flex: 0 0 232px; display: flex; flex-direction: column;
+  padding: 20px 14px; border-right: 1px solid var(--border);
+  background: rgba(0,0,0,.22); backdrop-filter: blur(16px);
+  transition: width .2s, flex-basis .2s, padding .2s;
+}
+.agent-shell.collapsed .agent-sidebar { width: 0; flex-basis: 0; padding: 0; overflow: hidden; border-right: 0; }
+.agent-brand { display: flex; align-items: center; gap: 8px; padding: 0 8px 22px; }
+.agent-brand b { font-size: 15px; }
+.agent-brand span { color: var(--text-muted); font-size: 12px; }
+.agent-icon-btn { margin-left: auto; border: 0; background: transparent; color: var(--text-muted); cursor: pointer; font-size: 15px; }
+.agent-icon-btn:hover { color: var(--text); }
+.agent-group-title { padding: 0 8px; margin: 8px 0; font-size: 11px; color: var(--text-muted); letter-spacing: .5px; }
+.agent-new-chat {
+  width: 100%; padding: 9px 12px; border: 1px dashed var(--border); border-radius: 10px;
+  background: transparent; color: var(--text-muted); text-align: left; cursor: pointer; font-size: 12.5px;
+}
+.agent-new-chat:hover { color: var(--text); border-color: var(--accent); }
+.agent-sessions { flex: 1; min-height: 0; overflow-y: auto; margin-top: 8px; }
+.agent-session {
+  display: flex; align-items: center; gap: 6px; padding: 9px 10px; margin-bottom: 4px;
+  border-radius: 9px; cursor: pointer; font-size: 12px; color: var(--text-muted);
+}
+.agent-session:hover { background: rgba(255,255,255,.05); color: var(--text); }
+.agent-session.active { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--text); }
+.agent-session .s-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-session .s-del { opacity: 0; border: 0; background: transparent; color: var(--text-muted); cursor: pointer; font-size: 13px; }
+.agent-session:hover .s-del { opacity: 1; }
+.agent-chat-entry { padding: 8px 10px; font-size: 11.5px; color: var(--text-muted); }
+.agent-side-foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border); }
+.agent-tool-toggle { width: 100%; padding: 8px 10px; border: 0; border-radius: 9px; background: transparent; color: var(--text-muted); text-align: left; cursor: pointer; font-size: 12px; }
+.agent-tool-toggle:hover { background: rgba(255,255,255,.05); color: var(--text); }
+.agent-status-line { display: flex; align-items: center; gap: 8px; padding: 10px 10px 2px; font-size: 11.5px; color: var(--text-muted); }
+.agent-main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+.agent-topbar { height: 62px; flex: 0 0 62px; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; border-bottom: 1px solid var(--border); }
+.agent-topbar-left { display: flex; align-items: center; gap: 10px; }
+.agent-mode-pill, .agent-persona-pill { padding: 5px 12px; border-radius: 999px; font-size: 11.5px; border: 1px solid var(--border); color: var(--text-muted); background: rgba(255,255,255,.04); }
+.agent-mode-pill { color: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+.agent-connect-btn {
+  padding: 9px 18px; border: 0; border-radius: 11px; cursor: pointer; font-weight: 700; font-size: 12.5px;
+  color: #201a05; background: linear-gradient(135deg, #ffd76a, #ffb52e);
+  box-shadow: 0 6px 18px rgba(255,181,46,.25);
+}
+.agent-connect-btn:hover { filter: brightness(1.08); }
+.agent-center { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; overflow-y: auto; }
+.agent-center.has-messages { justify-content: flex-start; }
+.agent-welcome { text-align: center; margin-bottom: 26px; }
+.agent-welcome h1 { margin: 0; font-size: 26px; letter-spacing: .4px; }
+.agent-welcome-sub { margin: 8px 0 0; color: var(--text-muted); font-size: 12px; }
+.agent-center.has-messages .agent-welcome { display: none; }
+.agent-center .chat-log { display: none; width: 100%; max-width: 760px; flex: 1; min-height: 0; height: auto; overflow-y: auto; margin-bottom: 18px; padding: 4px 2px; }
+.agent-center.has-messages .chat-log { display: block; }
+.agent-center .chat-msg { max-width: 88%; }
+.agent-composer-wrap { width: 100%; max-width: 620px; flex: 0 0 auto; }
+.agent-persona-bar { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 14px; }
+.agent-heart { color: var(--danger); font-size: 14px; }
+.agent-persona-select { width: auto; min-width: 130px; border: 0; background: transparent; color: var(--text); font-size: 12.5px; cursor: pointer; padding: 4px 6px; }
+.agent-persona-select:focus { box-shadow: none; }
+.agent-composer { margin: 0; padding: 6px; border: 1px solid var(--border); border-radius: 16px; background: rgba(255,255,255,.04); box-shadow: var(--shadow); }
+.agent-composer .input { flex: 1; border: 0; background: transparent; padding: 10px 14px; font-size: 13.5px; }
+.agent-composer .input:focus { box-shadow: none; }
+.agent-send {
+  width: 36px; height: 36px; flex: 0 0 36px; border: 0; border-radius: 11px; cursor: pointer;
+  background: linear-gradient(135deg, var(--accent), var(--accent-soft)); color: #0a0d16;
+  font-size: 18px; font-weight: 700;
+}
+.agent-send:hover { filter: brightness(1.12); }
+.agent-hint { text-align: center; margin-top: 12px; font-size: 11px; color: var(--text-muted); }
+.agent-tools-panel {
+  position: absolute; right: 20px; bottom: 20px; width: min(560px, 90%); max-height: 60%;
+  overflow: auto; padding: 14px; border-radius: 14px; border: 1px solid var(--border);
+  background: var(--surface); box-shadow: var(--shadow); z-index: 5;
+}
+.agent-tools-panel[hidden] { display: none; }
+.agent-tools-panel .tool-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+
+/* ---------- v0.2.5：设置弹窗 ---------- */
+.modal-overlay { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(0,0,0,.62); backdrop-filter: blur(6px); }
+.modal-overlay[hidden] { display: none; }
+.settings-dialog {
+  width: min(940px, 92vw); height: min(660px, 88vh); display: flex; overflow: hidden;
+  border-radius: 18px; border: 1px solid var(--border); background: var(--surface);
+  box-shadow: 0 30px 90px rgba(0,0,0,.6);
+}
+.settings-side { width: 208px; flex: 0 0 208px; display: flex; flex-direction: column; padding: 18px 12px; border-right: 1px solid var(--border); background: rgba(0,0,0,.22); }
+.settings-head { display: flex; align-items: center; justify-content: space-between; padding: 0 10px 18px; font-size: 15px; }
+.settings-close { border: 0; background: transparent; color: var(--text-muted); font-size: 20px; cursor: pointer; line-height: 1; }
+.settings-close:hover { color: var(--text); }
+.settings-menu { display: flex; flex-direction: column; gap: 3px; overflow-y: auto; }
+.settings-menu button {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px;
+  border: 0; border-radius: 10px; background: transparent; color: var(--text-muted);
+  font-size: 12.5px; text-align: left; cursor: pointer;
+}
+.settings-menu button i { font-style: normal; width: 18px; text-align: center; font-size: 14px; }
+.settings-menu button:hover { color: var(--text); background: rgba(255,255,255,.05); }
+.settings-menu button.active { color: var(--text); font-weight: 600; background: rgba(255,255,255,.08); }
+.settings-side-foot { margin-top: auto; padding: 12px 10px 0; border-top: 1px solid var(--border); font-size: 10.5px; color: var(--text-muted); }
+.settings-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.settings-tabs { display: flex; gap: 6px; padding: 16px 22px 0; border-bottom: 1px solid var(--border); }
+.settings-tabs button { flex: 1; padding: 9px 14px; border: 1px solid var(--border); border-bottom: 0; border-radius: 10px 10px 0 0; background: transparent; color: var(--text-muted); font-size: 12.5px; cursor: pointer; }
+.settings-tabs button.active { color: var(--text); font-weight: 650; border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.settings-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 24px 28px; }
+.settings-panel { display: none; }
+.settings-panel.active { display: block; }
+.settings-placeholder { text-align: center; padding: 60px 20px; color: var(--text-muted); }
+.settings-placeholder h2 { color: var(--text); font-size: 20px; }
+.settings-section-title { margin: 0 0 12px; font-size: 15px; font-weight: 650; }
+.settings-fieldset { padding: 16px 18px; margin-bottom: 16px; border-radius: 14px; border: 1px solid var(--border); background: rgba(0,0,0,.2); }
+.settings-fieldset-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.settings-fieldset-head b { font-size: 13.5px; }
+.settings-fieldset-tag { padding: 2px 9px; border-radius: 999px; font-size: 10.5px; color: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+.settings-desc { margin: 0 0 10px; color: var(--text-muted); font-size: 11.5px; line-height: 1.6; }
+.settings-fieldset > .input, .settings-fieldset > textarea.input, .settings-fieldset > select.input { width: 100%; max-width: 100%; }
+.settings-fieldset .row .input { flex: 1; min-width: 0; }
+.settings-fieldset .input.narrow { width: 130px; flex: 0 0 130px; }
+.settings-fieldset .input.tiny-input { width: 78px; flex: 0 0 78px; }
+.settings-fieldset label.tiny { margin-top: 12px; }
+.settings-fieldset .hint { margin-top: 6px; font-size: 11px; }
+.settings-fieldset .row { flex-wrap: wrap; }
+
+/* ---------- v0.2.5：联动规则可视化 ---------- */
+.rule-templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+.rule-template { padding: 11px 12px; border-radius: 11px; border: 1px solid var(--border); background: rgba(0,0,0,.18); }
+.rule-template b { display: block; font-size: 12px; }
+.rule-template .hint { margin: 4px 0 8px; font-size: 10.5px; }
+.tpl-tag { display: inline-block; margin-bottom: 6px; padding: 1px 7px; border-radius: 5px; font-size: 10px; color: var(--accent-soft); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.rule-editor-card { border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+.rule-editor-card[hidden] { display: none; }
+.rule-editor { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 1000px) { .rule-editor { grid-template-columns: 1fr; } }
+.rule-col { padding: 14px; border-radius: 12px; background: rgba(0,0,0,.2); border: 1px solid var(--border); }
+.rule-col > .input { width: 100%; }
+.rule-col .row .input.narrow { flex: 1; min-width: 88px; width: auto; }
+.rule-step { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 12.5px; }
+.rule-step-no { width: 22px; height: 22px; flex: 0 0 22px; display: grid; place-items: center; border-radius: 50%; font-size: 11px; font-weight: 700; color: #0a0d16; background: linear-gradient(135deg, var(--accent), var(--accent-soft)); }
+.rule-params { display: grid; gap: 2px; }
+.rule-params label.tiny { margin: 6px 0 2px; }
+.rule-link-card { padding: 11px 12px; margin-bottom: 9px; border-radius: 11px; border: 1px solid var(--border); background: rgba(0,0,0,.2); }
+.rule-link-card.disabled { opacity: .58; }
+.rule-link-head { display: flex; align-items: center; gap: 9px; }
+.rule-link-head b { flex: 1; font-size: 12.5px; }
+.rule-link-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 9px 0; font-size: 11px; }
+.rule-chip { padding: 3px 9px; border-radius: 7px; background: rgba(255,255,255,.07); color: var(--text-muted); }
+.rule-chip.trigger { color: var(--accent-soft); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.rule-chip.action { color: var(--success); background: color-mix(in srgb, var(--success) 14%, transparent); }
+.rule-arrow { color: var(--text-muted); }
+.rule-link-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+

@@ -61,6 +61,126 @@ ACTION_TYPES = {
     "stop": "全部停止", "estop": "急停",
 }
 
+# ---- v0.2.5：官方 App 风格的可视化规则目录 -----------------------
+# 触发器按「来源分组」，前端直接渲染成分组下拉；when 可在界面里改字段/运算/值。
+TRIGGER_CATALOG: list[dict[str, Any]] = [
+    {"id": "paw_press", "label": "爪印 · 按钮按下", "group": "爪印按钮",
+     "trigger": {"topic": "sensor.event",
+                 "match": {"device": "ble_pawprints", "event": "telemetry"},
+                 "when": {"field": "pressed", "op": "truthy"}}},
+    {"id": "paw_release", "label": "爪印 · 按钮松开", "group": "爪印按钮",
+     "trigger": {"topic": "sensor.event",
+                 "match": {"device": "ble_pawprints", "event": "telemetry"},
+                 "when": {"field": "pressed", "op": "falsy"}}},
+    {"id": "paw_trigger", "label": "爪印 · 随机触发事件", "group": "爪印按钮",
+     "trigger": {"topic": "sensor.event",
+                 "match": {"device": "ble_pawprints", "event": "trigger"}}},
+    {"id": "paw_angle", "label": "爪印 · 姿态/角度变化", "group": "爪印按钮",
+     "trigger": {"topic": "sensor.event",
+                 "match": {"device": "ble_pawprints", "event": "angle"}}},
+    {"id": "opossum_a", "label": "负鼠 · 按下 A 键", "group": "负鼠按键",
+     "trigger": {"topic": "sensor.event",
+                 "match": {"device": "ble_opossum", "event": "buttons"},
+                 "when": {"field": "pressed", "op": "contains", "value": "A"}}},
+    {"id": "opossum_b", "label": "负鼠 · 按下 B 键", "group": "负鼠按键",
+     "trigger": {"topic": "sensor.event",
+                 "match": {"device": "ble_opossum", "event": "buttons"},
+                 "when": {"field": "pressed", "op": "contains", "value": "B"}}},
+    {"id": "civet_gt", "label": "灵猫 · 气压高于阈值", "group": "灵猫气压",
+     "trigger": {"topic": "sensor.event",
+                 "match": {"device": "ble_civet", "event": "pressure"},
+                 "when": {"field": "kpa", "op": "gt", "value": 30}}},
+    {"id": "civet_lt", "label": "灵猫 · 气压低于阈值", "group": "灵猫气压",
+     "trigger": {"topic": "sensor.event",
+                 "match": {"device": "ble_civet", "event": "pressure"},
+                 "when": {"field": "kpa", "op": "lt", "value": 10}}},
+    {"id": "game_damage", "label": "游戏 · 受击", "group": "游戏事件",
+     "trigger": {"topic": "game.event", "match": {"type": "damage"}}},
+    {"id": "game_heal", "label": "游戏 · 治疗", "group": "游戏事件",
+     "trigger": {"topic": "game.event", "match": {"type": "heal"}}},
+    {"id": "game_combo", "label": "游戏 · 连击", "group": "游戏事件",
+     "trigger": {"topic": "game.event", "match": {"type": "combo"}}},
+    {"id": "device_state", "label": "设备 · 状态变化", "group": "设备与 App",
+     "trigger": {"topic": "device.state"}},
+    {"id": "device_report", "label": "设备 · 数据上报", "group": "设备与 App",
+     "trigger": {"topic": "device.report"}},
+    {"id": "any", "label": "任意事件", "group": "设备与 App",
+     "trigger": {"topic": "*"}},
+]
+
+# 动作参数 schema，前端据此动态生成表单（type 支持 int/str/select/bool/wave）
+ACTION_CATALOG: list[dict[str, Any]] = [
+    {"type": "fire_press", "label": "一键开火 · 按下",
+     "group": "一键开火", "params": []},
+    {"type": "fire_release", "label": "一键开火 · 松开恢复",
+     "group": "一键开火", "params": []},
+    {"type": "set_strength", "label": "设置强度", "group": "强度控制",
+     "params": [
+         {"key": "channel", "label": "通道", "type": "select",
+          "options": ["A", "B"], "default": "A"},
+         {"key": "value", "label": "强度 0-200", "type": "int", "default": 30}]},
+    {"type": "add_strength", "label": "增减强度（相对）", "group": "强度控制",
+     "params": [
+         {"key": "channel", "label": "通道", "type": "select",
+          "options": ["A", "B"], "default": "A"},
+         {"key": "delta", "label": "变化量（可负）", "type": "int", "default": 5}]},
+    {"type": "play_waveform", "label": "播放波形", "group": "波形播放",
+     "params": [
+         {"key": "key", "label": "波形", "type": "wave", "default": "breath"},
+         {"key": "channel", "label": "通道", "type": "select",
+          "options": ["A", "B"], "default": "A"},
+         {"key": "loop", "label": "循环播放", "type": "bool", "default": False}]},
+    {"type": "clear", "label": "清空通道波形", "group": "波形播放",
+     "params": [{"key": "channel", "label": "通道", "type": "select",
+                 "options": ["A", "B"], "default": "A"}]},
+    {"type": "stop", "label": "全部停止", "group": "停止与安全", "params": []},
+    {"type": "estop", "label": "急停（强度归零）", "group": "停止与安全", "params": []},
+]
+
+# 玩法模板：一次可添加多条规则，对齐官方安卓 App 的「场景」玩法
+RULE_TEMPLATES: list[dict[str, Any]] = [
+    {"id": "paw_fire", "name": "爪印按住开火 · 松开恢复", "group": "官方推荐",
+     "desc": "按住爪印按钮持续输出一键开火，松开自动恢复原来的强度与波形",
+     "rules": [
+         {"name": "爪印按下 → 开火", "cooldown": 0.4,
+          "trigger": TRIGGER_CATALOG[0]["trigger"], "action": {"type": "fire_press"}},
+         {"name": "爪印松开 → 恢复", "cooldown": 0.4,
+          "trigger": TRIGGER_CATALOG[1]["trigger"], "action": {"type": "fire_release"}}]},
+    {"id": "opossum_wave", "name": "负鼠 A 键 → 播放波形", "group": "配件玩法",
+     "desc": "按下负鼠 A 键时在 A 通道播放呼吸波形",
+     "rules": [
+         {"name": "负鼠 A 键 → 呼吸波形", "cooldown": 1.0,
+          "trigger": TRIGGER_CATALOG[4]["trigger"],
+          "action": {"type": "play_waveform", "key": "breath",
+                     "channel": "A", "loop": False}}]},
+    {"id": "civet_breath", "name": "灵猫吹气 → 渐强", "group": "配件玩法",
+     "desc": "气压超过 30kPa 时给 A 通道小幅加 5，冷却 3 秒防止连发",
+     "rules": [
+         {"name": "灵猫气压 >30 → A 加 5", "cooldown": 3.0,
+          "trigger": TRIGGER_CATALOG[6]["trigger"],
+          "action": {"type": "add_strength", "channel": "A", "delta": 5}}]},
+    {"id": "game_hit", "name": "游戏受击 → 强度脉冲", "group": "游戏联动",
+     "desc": "游戏里受击时把 A 通道设到 25，可与 game_link 插件配合",
+     "rules": [
+         {"name": "受击 → A 设 25", "cooldown": 1.0,
+          "trigger": TRIGGER_CATALOG[8]["trigger"],
+          "action": {"type": "set_strength", "channel": "A", "value": 25}}]},
+    {"id": "safe_stop", "name": "设备断开 → 自动急停", "group": "安全兜底",
+     "desc": "设备状态变化触发急停，适合无人看护时做安全兜底（请按需启用）",
+     "rules": [
+         {"name": "状态变化 → 急停", "cooldown": 5.0, "enabled": False,
+          "trigger": TRIGGER_CATALOG[11]["trigger"], "action": {"type": "estop"}}]},
+]
+
+CONDITION_OPS: list[dict[str, Any]] = [
+    {"op": "", "label": "无条件（匹配即触发）"},
+    {"op": "eq", "label": "等于"}, {"op": "ne", "label": "不等于"},
+    {"op": "gt", "label": "大于"}, {"op": "lt", "label": "小于"},
+    {"op": "contains", "label": "包含"},
+    {"op": "truthy", "label": "为真 / 已按下"},
+    {"op": "falsy", "label": "为假 / 已松开"},
+]
+
 DEFAULT_SYNC = {"strength": False, "strength_mode": "same",
                 "wave": False, "wave_mode": "same"}
 DEFAULT_FIRE = {"channel": "A", "target": "strength", "value": 30,
@@ -151,6 +271,10 @@ class AutomationManager:
         return {"sync": dict(self.sync), "fire": dict(self.fire),
                 "holding": self.holding, "rules": [dict(r) for r in self.rules],
                 "trigger_presets": TRIGGER_PRESETS, "action_types": ACTION_TYPES,
+                "trigger_catalog": TRIGGER_CATALOG,
+                "action_catalog": ACTION_CATALOG,
+                "templates": RULE_TEMPLATES,
+                "condition_ops": CONDITION_OPS,
                 "state_path": str(STATE_PATH)}
 
     def set_sync(self, patch: dict[str, Any]) -> dict[str, Any]:
@@ -217,6 +341,13 @@ class AutomationManager:
             self.save()
             return True
         return False
+
+    def apply_template(self, template_id: str) -> list[dict[str, Any]]:
+        """一键套用官方 App 风格的玩法模板（可一次加入多条规则）。"""
+        tpl = next((t for t in RULE_TEMPLATES if t["id"] == template_id), None)
+        if not tpl:
+            raise KeyError(template_id)
+        return [self.add_rule(dict(spec)) for spec in tpl["rules"]]
 
     @staticmethod
     def _match(rule: dict[str, Any], event: dict[str, Any]) -> bool:

@@ -1,4 +1,8 @@
-"""v0.2.4 新增 API：多设备、AB 同步、一键开火、设备联动、配件控制、关于赞助。"""
+"""v0.2.4 新增 API：多设备、AB 同步、一键开火、设备联动、配件控制、关于赞助。
+
+v0.2.5：联动规则升级为官方 App 风格可视化目录（分组触发器 / 动作参数 /
+条件运算 / 玩法模板），并新增 ``POST /api/links/template`` 一键套用模板。
+"""
 
 from __future__ import annotations
 
@@ -91,8 +95,16 @@ async def fire_release() -> dict[str, Any]:
 @router.get("/links")
 async def list_links() -> dict[str, Any]:
     a = _auto()
-    return {"rules": a.list_rules(), "trigger_presets": a.as_dict()["trigger_presets"],
-            "action_types": a.as_dict()["action_types"],
+    meta = a.as_dict()
+    return {"rules": a.list_rules(),
+            "trigger_presets": meta["trigger_presets"],
+            "action_types": meta["action_types"],
+            "trigger_catalog": meta["trigger_catalog"],
+            "action_catalog": meta["action_catalog"],
+            "templates": meta["templates"],
+            "condition_ops": meta["condition_ops"],
+            "waves": [w["key"] for w in _c().waveform_list()],
+            "devices": _c().list_devices(),
             "simulate_events": SIM_EVENTS}
 
 
@@ -101,6 +113,17 @@ async def add_link(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
     if not isinstance(body.get("action"), dict):
         raise HTTPException(400, "缺少 action")
     return {"rule": _auto().add_rule(body)}
+
+
+@router.post("/links/template")
+async def apply_link_template(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """一键套用官方 App 风格玩法模板（可一次加入多条规则）。"""
+    tid = str(body.get("template_id") or "")
+    try:
+        rules = _auto().apply_template(tid)
+    except KeyError as exc:
+        raise HTTPException(404, "模板不存在") from exc
+    return {"ok": True, "rules": rules, "count": len(rules)}
 
 
 @router.put("/links/{rule_id}")

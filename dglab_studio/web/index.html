@@ -29,7 +29,7 @@
     <div class="sidebar-foot">
       <a class="sponsor-mini" id="side-sponsor" href="https://afdian.com/a/YuzuCatStudio?utm_source=copylink&utm_medium=link" target="_blank" rel="noopener">♥ 赞助作者</a>
       <div class="mini-status"><span class="dot" id="foot-dot"></span><span id="foot-text">未连接</span></div>
-      <div class="version">v<span id="app-version">0.2.4</span> · 本地运行</div>
+      <div class="version">v<span id="app-version">0.2.5</span> · 本地运行</div>
     </div>
   </aside>
 
@@ -42,6 +42,7 @@
       <div class="topbar-right">
         <span class="safety-chip" id="safety-chip">安全上限 A100 / B100</span>
         <button class="btn btn-ghost" id="btn-theme-cycle" title="切换配色">◐ 配色</button>
+        <button class="btn btn-ghost" id="btn-open-settings" title="打开设置">⚙ 设置</button>
         <button class="btn btn-danger" id="btn-estop">■ 急停</button>
       </div>
     </header>
@@ -296,18 +297,46 @@
         <div class="card">
           <div class="card-top"><h2>联动规则</h2><span class="badge" id="link-count">0 条</span></div>
           <div id="link-rules"></div>
+          <div class="row wrap"><button class="btn btn-primary" id="btn-rule-new">＋ 新建规则</button>
+            <button class="btn" id="btn-rule-refresh">↻ 刷新</button></div>
           <hr>
-          <div class="card-top"><h2>新增规则</h2></div>
-          <input id="link-name" class="input" placeholder="规则名称">
-          <label class="tiny">触发事件（预设）</label>
-          <select id="link-trigger" class="input"></select>
-          <div class="row wrap">
-            <label class="tiny">动作</label><select id="link-action" class="input narrow"></select>
-            <label class="tiny">参数</label><input id="link-param" class="input narrow" placeholder="强度值或波形 key">
-          </div>
-          <button class="btn btn-primary" id="btn-link-add">+ 添加规则</button>
+          <div class="card-top"><h2>玩法模板</h2><span class="badge">官方 App 风格</span></div>
+          <div id="rule-templates" class="rule-templates"></div>
           <div class="hint" id="link-result">—</div>
         </div>
+      </div>
+
+      <!-- 可视化规则编辑器：官方 App 式「触发 → 条件 → 动作」三段配置 -->
+      <div class="card rule-editor-card" id="rule-editor-card" hidden>
+        <div class="card-top"><h2 id="rule-editor-title">新建联动规则</h2>
+          <button class="btn btn-ghost btn-sm" id="btn-rule-close">收起 ×</button></div>
+        <div class="rule-editor">
+          <div class="rule-col">
+            <div class="rule-step"><span class="rule-step-no">1</span><b>触发条件</b></div>
+            <label class="tiny">规则名称</label><input id="rule-name" class="input" placeholder="例如：爪印按下 → 开火">
+            <label class="tiny">触发事件</label><select id="rule-trigger" class="input"></select>
+            <label class="tiny">附加条件（可选）</label>
+            <div class="row wrap"><input id="rule-when-field" class="input narrow" placeholder="字段 如 pressed">
+              <select id="rule-when-op" class="input narrow"></select>
+              <input id="rule-when-value" class="input narrow" placeholder="值"></div>
+          </div>
+          <div class="rule-col">
+            <div class="rule-step"><span class="rule-step-no">2</span><b>执行动作</b></div>
+            <label class="tiny">动作</label><select id="rule-action" class="input"></select>
+            <div id="rule-action-params" class="rule-params"></div>
+            <label class="tiny">作用于设备</label><select id="rule-device" class="input"></select>
+          </div>
+          <div class="rule-col">
+            <div class="rule-step"><span class="rule-step-no">3</span><b>触发策略</b></div>
+            <label class="tiny">冷却时间（秒）</label>
+            <input id="rule-cooldown" type="number" class="input tiny-input" value="0.5" min="0" max="60" step="0.1">
+            <label class="check"><input type="checkbox" id="rule-enabled" checked> 启用该规则</label>
+            <div class="hint">规则按「事件 → 条件 → 动作」匹配；动作可指定任意已连接设备，所有输出仍经过安全护栏与急停。</div>
+          </div>
+        </div>
+        <div class="row wrap"><button class="btn btn-primary" id="btn-rule-save">保存规则</button>
+          <button class="btn btn-ghost" id="btn-rule-cancel">取消</button>
+          <span class="hint" id="rule-editor-hint">—</span></div>
       </div>
     </section>
 
@@ -333,74 +362,60 @@
       </div>
     </section>
 
-    <!-- ============ AI 助手 ============ -->
-    <section class="page" id="page-ai">
-      <div class="page-head"><div><h1>AI 助手</h1><p>MCP 风格工具集 · 参考 0xnullai-dg-mcp 的 10 个工具设计</p></div></div>
-      <div class="ai-layout">
-        <div class="card chat-card">
-          <div class="card-top"><h2>对话控制</h2><span class="badge" id="ai-provider">local</span></div>
-          <div class="chat-log" id="chat-log"></div>
-          <div class="row chat-input"><input id="ai-prompt" class="input" placeholder="例如：把 A 设到 20 / 播放呼吸波形 / 急停"><button class="btn btn-primary" id="btn-ai-send">发送</button></div>
-          <div class="hint">默认使用离线规则引擎，无需 API Key；在右侧配置自定义 API（任何支持 function calling 的 OpenAI 兼容端点）后即可用自己的模型控制。</div>
-        </div>
-        <div class="card">
-          <div class="card-top"><h2>AI 配置</h2></div>
-          <label class="tiny">提供者</label><select id="ai-provider-select" class="input"><option value="local">本地规则引擎（离线，无需 API）</option><option value="openai">自定义 API（OpenAI 兼容）</option></select>
-          <label class="tiny">Base URL · 可填自建 / 第三方 / 本地端点</label><input id="ai-base-url" class="input" list="ai-endpoints" placeholder="https://api.openai.com/v1">
-          <datalist id="ai-endpoints">
-            <option value="https://api.openai.com/v1">OpenAI</option>
-            <option value="https://api.deepseek.com/v1">DeepSeek</option>
-            <option value="https://dashscope.aliyuncs.com/compatible-mode/v1">通义千问</option>
-            <option value="https://api.moonshot.cn/v1">Moonshot</option>
-            <option value="https://open.bigmodel.cn/api/paas/v4">智谱 GLM</option>
-            <option value="http://127.0.0.1:11434/v1">Ollama（本机）</option>
-            <option value="http://127.0.0.1:1234/v1">LM Studio（本机）</option>
-          </datalist>
-          <label class="tiny">API Key（仅内存，不写盘）</label><input id="ai-key" type="password" class="input" placeholder="sk-...">
-          <label class="tiny">模型</label><input id="ai-model" class="input" placeholder="gpt-4o-mini">
-          <div class="row"><label class="check"><input type="checkbox" id="ai-allow" checked> 允许 AI 实际控制</label><label class="tiny">AI 上限</label><input type="number" id="ai-max" value="60" min="0" max="200" class="input tiny-input"></div>
-          <div class="row"><button class="btn btn-primary" id="btn-ai-save">保存配置</button><button class="btn" id="btn-ai-test">测试连接</button></div>
-          <div class="hint" id="ai-test-result">测试连接会向该端点发起一次真实请求（可能产生少量费用）。</div>
-          <div class="notice" id="ai-warning" style="display:none"></div>
-          <hr>
-          <div class="card-top"><h2>MCP 接入</h2></div>
-          <pre class="code-block small" id="mcp-config">—</pre>
+    <!-- ============ AI 助手 / Agent（v0.2.5）============ -->
+    <section class="page agent-page" id="page-ai">
+      <div class="agent-shell">
+        <aside class="agent-sidebar">
+          <div class="agent-brand"><b>Agent</b><span>▾</span>
+            <button class="agent-icon-btn" id="btn-agent-collapse" title="收起侧栏">▤</button></div>
+          <div class="agent-group-title">对话</div>
+          <button class="agent-new-chat" id="btn-agent-new">＋ 新对话</button>
+          <div class="agent-sessions" id="agent-sessions"></div>
+          <div class="agent-group-title">Chat</div>
+          <div class="agent-chat-entry" id="agent-chat-entry">⇢ 本地运行 · 无需登录</div>
+          <div class="agent-side-foot">
+            <button class="agent-tool-toggle" id="btn-agent-tools">⊞ 可用工具 <span class="badge" id="tool-count">0</span></button>
+            <div class="agent-status-line"><span class="dot" id="agent-dot"></span><span id="agent-foot-text">未连接</span></div>
+          </div>
+        </aside>
+        <div class="agent-main">
+          <div class="agent-topbar">
+            <div class="agent-topbar-left">
+              <span class="agent-mode-pill" id="ai-provider">local</span>
+              <span class="agent-persona-pill" id="agent-persona-pill">✦ 标准助手</span>
+            </div>
+            <button class="agent-connect-btn" id="btn-agent-connect">⚡ 连接设备</button>
+          </div>
+          <div class="agent-center" id="agent-center">
+            <div class="agent-welcome" id="agent-welcome">
+              <h1>欢迎来到 <b>Agent</b></h1>
+              <p class="agent-welcome-sub" id="agent-welcome-sub">输入指令即可控制设备，或在设置里接入你自己的模型</p>
+            </div>
+            <div class="chat-log" id="chat-log"></div>
+            <div class="agent-composer-wrap">
+              <div class="agent-persona-bar">
+                <span class="agent-heart">❤</span>
+                <select id="agent-persona" class="input agent-persona-select" title="选择 AI 人设"></select>
+                <button class="btn btn-ghost btn-sm" id="btn-agent-persona-edit" title="编辑人设">✎</button>
+              </div>
+              <div class="row chat-input agent-composer">
+                <input id="ai-prompt" class="input" placeholder="输入消息..." autocomplete="off">
+                <button class="agent-send" id="btn-ai-send" title="发送">↑</button>
+              </div>
+              <div class="agent-hint" id="agent-hint">所有控制指令都经过安全护栏与急停 · Enter 发送</div>
+            </div>
+          </div>
+          <div class="agent-tools-panel" id="tool-grid" hidden></div>
         </div>
       </div>
-      <div class="card"><div class="card-top"><h2>可用工具</h2><span class="badge" id="tool-count">0</span></div><div class="tool-grid" id="tool-grid"></div></div>
     </section>
 
-    <!-- ============ 设置 ============ -->
+    <!-- ============ 设置（v0.2.5：改为弹窗式）============ -->
     <section class="page" id="page-settings">
-      <div class="page-head"><div><h1>设置与更新</h1><p>外观、安全限制、更新渠道</p></div></div>
-      <div class="grid-2">
-        <div class="card">
-          <div class="card-top"><h2>配色主题</h2></div>
-          <div class="preset-row" id="preset-row"></div>
-          <div class="color-grid" id="color-grid"></div>
-          <hr>
-          <div class="card-top"><h2>背景图</h2></div>
-          <div class="row wrap"><input type="file" id="bg-file" class="input file-input" accept="image/*"><button class="btn btn-ghost" id="btn-bg-clear">移除背景</button></div>
-          <label class="tiny">或填写图片 URL</label><div class="row"><input id="bg-url" class="input" placeholder="https://..."><button class="btn" id="btn-bg-url">应用</button></div>
-          <div class="row"><label class="tiny">模糊 <span id="blur-label">0</span>px</label><input type="range" id="bg-blur" min="0" max="30" value="0" class="slider short"><label class="tiny">透明度 <span id="opacity-label">0.18</span></label><input type="range" id="bg-opacity" min="0" max="100" value="18" class="slider short"></div>
-        </div>
-        <div class="card">
-          <div class="card-top"><h2>安全限制</h2></div>
-          <div class="row wrap"><label class="tiny">A 上限</label><input type="number" id="safe-a" class="input tiny-input"><label class="tiny">B 上限</label><input type="number" id="safe-b" class="input tiny-input"><label class="tiny">单次步长</label><input type="number" id="safe-step" class="input tiny-input"><label class="tiny">会话分钟(0 不限)</label><input type="number" id="safe-session" class="input tiny-input"></div>
-          <button class="btn btn-primary" id="btn-safe-save">保存安全设置</button>
-          <hr>
-          <div class="card-top"><h2>更新渠道</h2><span class="badge">默认不检查</span></div>
-          <div class="notice small-notice">软件启动与运行期间<b>不会</b>自动访问 GitHub。只有点击下面的「检查更新」才会请求 Releases API。</div>
-          <label class="tiny">仓库 owner/repo</label><input id="upd-repo" class="input" placeholder="your-name/dglab-studio">
-          <div class="row"><label class="tiny">渠道</label><select id="upd-channel" class="input narrow"><option value="stable">stable</option><option value="beta">beta</option></select><label class="check"><input type="checkbox" id="upd-startup"> 启动时检查</label></div>
-          <div class="row"><button class="btn btn-primary" id="btn-upd-save">保存渠道</button><button class="btn" id="btn-upd-check">检查更新</button><button class="btn" id="btn-upd-apply">应用更新</button></div>
-          <pre class="code-block small" id="upd-result">—</pre>
-          <div id="upd-links" class="row wrap"></div>
-        </div>
-      </div>
-      <div class="card"><div class="card-top"><h2>关于</h2></div>
-        <div class="hint">完整作者信息、赞助与项目链接请见左侧「关于与赞助」页面。基于 DG-LAB 官方开源协议文档重新实现：<a href="https://github.com/dungeonlab-open/dglab-bluetooth-protocol" target="_blank">BLE V2/V3 与配件协议</a> · <a href="https://github.com/dungeonlab-open/dglab-websocket-server" target="_blank">WebSocket V3/V4</a> · <a href="https://github.com/iflow-mcp/0xnullai-dg-mcp" target="_blank">AI 控制参考</a>。协议文档版权归官方所有；本项目代码 MIT。</div>
-      </div>
+      <div class="page-head"><div><h1>设置与更新</h1><p>设置已改为弹窗，可从任意页面打开</p></div>
+        <div class="head-actions"><button class="btn btn-primary" id="btn-open-settings-page">⚙ 打开设置</button></div></div>
+      <div class="card"><div class="card-top"><h2>统一设置</h2></div>
+        <div class="hint">外观、AI、设备安全与更新渠道已集中到弹窗式设置里。点击上方按钮、左侧导航「设置与更新」均可打开。</div></div>
     </section>
 
     <!-- ============ 关于与赞助 ============ -->
@@ -431,6 +446,173 @@
       </div>
     </section>
   </main>
+</div>
+
+<!-- ============ 设置弹窗（v0.2.5）============ -->
+<div class="modal-overlay" id="settings-modal" hidden>
+  <div class="settings-dialog">
+    <div class="settings-side">
+      <div class="settings-head"><b>设置</b><button class="settings-close" id="btn-settings-close" title="关闭">×</button></div>
+      <nav class="settings-menu" id="settings-menu">
+        <button data-panel="account"><i>👤</i>账户</button>
+        <button data-panel="general"><i>⚙</i>通用</button>
+        <button data-panel="ai" class="active"><i>✦</i>AI</button>
+        <button data-panel="wave"><i>≈</i>波形</button>
+        <button data-panel="scene"><i>◈</i>场景</button>
+        <button data-panel="safety"><i>🛡</i>设备安全</button>
+        <button data-panel="data"><i>▤</i>数据</button>
+        <button data-panel="about"><i>ⓘ</i>关于</button>
+      </nav>
+      <div class="settings-side-foot">v<span id="settings-version">0.2.5</span> · 本地运行</div>
+    </div>
+    <div class="settings-body">
+      <div class="settings-tabs" id="settings-tabs">
+        <button data-tab="agent" class="active">Agent</button>
+        <button data-tab="voice">Voice</button>
+        <button data-tab="video">Video</button>
+      </div>
+      <div class="settings-scroll" id="settings-scroll">
+        <div class="settings-placeholder" id="settings-placeholder" hidden>
+          <h2 id="settings-placeholder-title">Voice</h2>
+          <p>语音 / 视频联动正在规划中。当前版本请通过 Agent 文本指令控制设备，所有指令仍经过统一安全护栏。</p>
+          <div class="hint">Voice / Video 为预留入口，不影响现有 AI 控制功能。</div>
+        </div>
+
+        <!-- AI 面板：保留全部旧 ID，新增模型自动获取 / 上下文 / 人设 -->
+        <section class="settings-panel active" data-panel="ai">
+          <h2 class="settings-section-title">Agent 模型</h2>
+          <div class="settings-fieldset">
+            <div class="settings-fieldset-head"><b>使用自己的 API</b><span class="settings-fieldset-tag">兼容 18 家预设</span></div>
+            <p class="settings-desc">选择服务商 → 填入 API Token → 自动获取模型 → 选择模型。也支持任意自建 / 中转的 OpenAI 兼容端点。</p>
+            <label class="tiny">模型服务商</label>
+            <select id="ai-preset" class="input"></select>
+            <div class="hint" id="ai-preset-note">—</div>
+            <label class="tiny">Base URL</label>
+            <input id="ai-base-url" class="input" list="ai-endpoints" placeholder="https://api.openai.com/v1">
+            <datalist id="ai-endpoints">
+              <option value="https://api.openai.com/v1">OpenAI</option>
+              <option value="https://api.deepseek.com/v1">DeepSeek</option>
+              <option value="https://dashscope.aliyuncs.com/compatible-mode/v1">通义千问</option>
+              <option value="https://api.moonshot.cn/v1">Moonshot</option>
+              <option value="https://open.bigmodel.cn/api/paas/v4">智谱 GLM</option>
+              <option value="http://127.0.0.1:11434/v1">Ollama（本机）</option>
+              <option value="http://127.0.0.1:1234/v1">LM Studio（本机）</option>
+            </datalist>
+            <label class="tiny">API Token（仅内存，不写盘）</label>
+            <div class="row"><input id="ai-key" type="password" class="input" placeholder="sk-..." style="flex:1"><button class="btn" id="btn-ai-fetch-models">↻ 自动获取模型</button></div>
+            <div class="hint" id="ai-models-hint">填入 Token 后点击「自动获取模型」；程序会读取该端点的 /models 列表（不会保存 Token）。</div>
+            <label class="tiny">可用模型</label>
+            <div class="row"><select id="ai-models" class="input" style="flex:1"><option value="">（尚未获取）</option></select><input id="ai-model-search" class="input narrow" placeholder="筛选"></div>
+            <label class="tiny">当前模型（可从上方选择，也可手填）</label>
+            <input id="ai-model" class="input" placeholder="gpt-4o-mini">
+            <label class="tiny">提供者</label>
+            <select id="ai-provider-select" class="input"><option value="local">本地规则引擎（离线，无需 API）</option><option value="openai">自定义 API（OpenAI 兼容）</option></select>
+          </div>
+
+          <h2 class="settings-section-title">上下文与回复</h2>
+          <div class="settings-fieldset">
+            <p class="settings-desc">仅影响 Agent，保存在当前设备。修改后下一条消息起生效。</p>
+            <label class="tiny">上下文策略</label>
+            <select id="ai-context" class="input">
+              <option value="0">不携带历史</option>
+              <option value="3">简短（最近 3 轮）</option>
+              <option value="5" selected>中等（最近 5 轮）</option>
+              <option value="10">较长（最近 10 轮）</option>
+              <option value="20">最长（最近 20 轮）</option>
+            </select>
+            <label class="tiny">回复多样性 <span id="ai-temp-label">0.70</span></label>
+            <input type="range" id="ai-temp" class="slider" min="0" max="150" value="70">
+            <p class="settings-desc">越低越稳定，越高越有变化；设备控制仍受安全策略约束。</p>
+          </div>
+
+          <h2 class="settings-section-title">AI 人设</h2>
+          <div class="settings-fieldset">
+            <p class="settings-desc">人设就是自定义 system prompt，可自由定义语气与玩法；内置 5 套，还能新增多个随时切换。</p>
+            <div class="row wrap"><select id="ai-persona" class="input" style="flex:1"></select><button class="btn btn-sm" id="btn-persona-new">＋ 新建</button><button class="btn btn-sm btn-ghost" id="btn-persona-del">删除</button></div>
+            <label class="tiny">名称</label><input id="ai-persona-name" class="input" placeholder="例如：我的助手">
+            <label class="tiny">人设 Prompt</label>
+            <textarea id="ai-persona-prompt" class="input textarea" rows="5" placeholder="描述 AI 的语气、行为与安全边界…"></textarea>
+            <div class="row wrap"><button class="btn btn-primary" id="btn-persona-save">保存并启用</button><button class="btn" id="btn-persona-reset">恢复内置默认</button></div>
+            <div class="hint" id="ai-persona-hint">—</div>
+          </div>
+
+          <h2 class="settings-section-title">控制权限与连接</h2>
+          <div class="settings-fieldset">
+            <div class="row"><label class="check"><input type="checkbox" id="ai-allow" checked> 允许 AI 实际控制</label><label class="tiny">AI 上限</label><input type="number" id="ai-max" value="60" min="0" max="200" class="input tiny-input"></div>
+            <div class="row"><button class="btn btn-primary" id="btn-ai-save">保存配置</button><button class="btn" id="btn-ai-test">测试连接</button></div>
+            <div class="hint" id="ai-test-result">测试连接会向该端点发起一次真实请求（可能产生少量费用）。</div>
+            <div class="notice" id="ai-warning" style="display:none"></div>
+          </div>
+
+          <h2 class="settings-section-title">MCP 接入</h2>
+          <pre class="code-block small" id="mcp-config">—</pre>
+        </section>
+
+        <!-- 通用：外观（沿用原有控件 ID） -->
+        <section class="settings-panel" data-panel="general">
+          <h2 class="settings-section-title">外观</h2>
+          <div class="settings-fieldset">
+            <div class="settings-fieldset-head"><b>配色主题</b></div>
+            <div class="preset-row" id="preset-row"></div>
+            <div class="color-grid" id="color-grid"></div>
+          </div>
+          <h2 class="settings-section-title">背景图</h2>
+          <div class="settings-fieldset">
+            <div class="row wrap"><input type="file" id="bg-file" class="input file-input" accept="image/*"><button class="btn btn-ghost" id="btn-bg-clear">移除背景</button></div>
+            <label class="tiny">或填写图片 URL</label><div class="row"><input id="bg-url" class="input" placeholder="https://..." style="flex:1"><button class="btn" id="btn-bg-url">应用</button></div>
+            <div class="row"><label class="tiny">模糊 <span id="blur-label">0</span>px</label><input type="range" id="bg-blur" min="0" max="30" value="0" class="slider short"><label class="tiny">透明度 <span id="opacity-label">0.18</span></label><input type="range" id="bg-opacity" min="0" max="100" value="18" class="slider short"></div>
+          </div>
+        </section>
+
+        <!-- 设备安全 -->
+        <section class="settings-panel" data-panel="safety">
+          <h2 class="settings-section-title">设备安全</h2>
+          <div class="settings-fieldset">
+            <p class="settings-desc">手动 / AI / 插件 / 联动规则共用同一套安全护栏与急停。</p>
+            <div class="row wrap"><label class="tiny">A 上限</label><input type="number" id="safe-a" class="input tiny-input"><label class="tiny">B 上限</label><input type="number" id="safe-b" class="input tiny-input"><label class="tiny">单次步长</label><input type="number" id="safe-step" class="input tiny-input"><label class="tiny">会话分钟(0 不限)</label><input type="number" id="safe-session" class="input tiny-input"></div>
+            <button class="btn btn-primary" id="btn-safe-save">保存安全设置</button>
+          </div>
+        </section>
+
+        <!-- 数据 / 更新渠道 -->
+        <section class="settings-panel" data-panel="data">
+          <h2 class="settings-section-title">更新渠道</h2>
+          <div class="settings-fieldset">
+            <div class="notice small-notice">软件启动与运行期间<b>不会</b>自动访问 GitHub。只有点击「检查更新」才会请求 Releases API。</div>
+            <label class="tiny">仓库 owner/repo</label><input id="upd-repo" class="input" placeholder="your-name/dglab-studio">
+            <div class="row"><label class="tiny">渠道</label><select id="upd-channel" class="input narrow"><option value="stable">stable</option><option value="beta">beta</option></select><label class="check"><input type="checkbox" id="upd-startup"> 启动时检查</label></div>
+            <div class="row"><button class="btn btn-primary" id="btn-upd-save">保存渠道</button><button class="btn" id="btn-upd-check">检查更新</button><button class="btn" id="btn-upd-apply">应用更新</button></div>
+            <pre class="code-block small" id="upd-result">—</pre>
+            <div id="upd-links" class="row wrap"></div>
+          </div>
+        </section>
+
+        <!-- 账户 / 波形 / 场景 / 关于 -->
+        <section class="settings-panel" data-panel="account">
+          <h2 class="settings-section-title">账户</h2>
+          <div class="settings-fieldset"><p class="settings-desc">DG-LAB Studio 完全在本地运行，<b>不需要登录、不上传任何数据</b>。</p>
+            <div class="hint">配置保存在 userdata/；API Token 只保留在进程内存或 .env 中，不写进配置文件。</div></div>
+        </section>
+        <section class="settings-panel" data-panel="wave">
+          <h2 class="settings-section-title">波形</h2>
+          <div class="settings-fieldset"><p class="settings-desc">支持官方 App .pulse 波形、zip 批量导入与自定义分类。</p>
+            <button class="btn btn-primary" id="btn-settings-goto-wave">前往波形工坊</button></div>
+        </section>
+        <section class="settings-panel" data-panel="scene">
+          <h2 class="settings-section-title">场景</h2>
+          <div class="settings-fieldset"><p class="settings-desc">AB 通道同步、一键开火与设备联动规则可组合出不同玩法。</p>
+            <div class="row wrap"><button class="btn" id="btn-settings-goto-sync">同步与开火</button><button class="btn" id="btn-settings-goto-link">设备与联动</button></div></div>
+        </section>
+        <section class="settings-panel" data-panel="about">
+          <h2 class="settings-section-title">关于</h2>
+          <div class="settings-fieldset"><p class="settings-desc">完整的作者信息、赞助与项目链接请见「关于与赞助」页。</p>
+            <div class="row wrap"><button class="btn btn-primary" id="btn-settings-goto-about">关于与赞助</button>
+              <a class="btn" href="https://github.com/hali886/DG-LAB_Studio" target="_blank" rel="noopener">GitHub 仓库</a></div>
+            <div class="hint">基于 DG-LAB 官方开源协议文档重新实现，协议文档版权归官方所有；本项目代码 MIT。</div></div>
+        </section>
+      </div>
+    </div>
+  </div>
 </div>
 
 <div id="toast"></div>
