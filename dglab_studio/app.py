@@ -41,6 +41,7 @@ async def lifespan(app: FastAPI):
 
     plugins = PluginManager(controller, bus, store)
     await plugins.start()
+    await controller.start_automation()
 
     tools = AITools(controller, bus, store)
     agent = AIAgent(tools, store, bus)
@@ -63,6 +64,7 @@ async def lifespan(app: FastAPI):
                 store.data.relay.v4_port, len(plugins.list()))
     yield
 
+    await controller.stop_automation()
     await plugins.stop()
     await controller.disconnect()
     await relay.stop()

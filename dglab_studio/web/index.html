@@ -19,13 +19,17 @@
       <button class="nav-item active" data-page="dashboard"><i>◈</i><span>控制台</span></button>
       <button class="nav-item" data-page="connect"><i>⇄</i><span>连接与协议</span></button>
       <button class="nav-item" data-page="waveforms"><i>≈</i><span>波形工坊</span></button>
+      <button class="nav-item" data-page="sync"><i>⏻</i><span>同步与开火</span></button>
+      <button class="nav-item" data-page="link"><i>⇆</i><span>设备与联动</span></button>
       <button class="nav-item" data-page="plugins"><i>⊞</i><span>插件管理</span></button>
       <button class="nav-item" data-page="ai"><i>✦</i><span>AI 助手</span></button>
       <button class="nav-item" data-page="settings"><i>⚙</i><span>设置与更新</span></button>
+      <button class="nav-item" data-page="about"><i>♥</i><span>关于与赞助</span></button>
     </nav>
     <div class="sidebar-foot">
+      <a class="sponsor-mini" id="side-sponsor" href="https://afdian.com/a/YuzuCatStudio?utm_source=copylink&utm_medium=link" target="_blank" rel="noopener">♥ 赞助作者</a>
       <div class="mini-status"><span class="dot" id="foot-dot"></span><span id="foot-text">未连接</span></div>
-      <div class="version">v<span id="app-version">0.1.0</span> · 本地运行</div>
+      <div class="version">v<span id="app-version">0.2.4</span> · 本地运行</div>
     </div>
   </aside>
 
@@ -92,6 +96,8 @@
             <select id="quick-wave" class="input"></select>
             <select id="quick-channel" class="input narrow"><option value="A">A 通道</option><option value="B">B 通道</option></select>
             <label class="check"><input type="checkbox" id="quick-loop"> 循环</label>
+            <label class="check"><input type="checkbox" id="quick-sync-wave"> AB 波形同步</label>
+            <label class="check"><input type="checkbox" id="quick-sync-strength"> AB 强度同步</label>
             <button class="btn btn-primary" id="btn-quick-play">▶ 播放</button>
             <button class="btn" id="btn-quick-clear">清空波形</button>
           </div>
@@ -109,6 +115,21 @@
             <button class="btn" id="btn-program-stop">■ 停止</button>
           </div>
           <div class="hint">渐变 / 呼吸 / 随机 / 节奏波形 / 平台维持，全部经过安全限制。</div>
+        </div>
+      </div>
+
+      <div class="card fire-card">
+        <div class="card-top"><h2>一键开火</h2><span class="badge" id="fire-badge">待机</span></div>
+        <div class="fire-row">
+          <button class="btn-fire" id="btn-fire-hold">按住开火<br><small>松开自动恢复</small></button>
+          <div class="fire-side">
+            <div class="hint" id="fire-config-hint">在「同步与开火」页设置强度 / 波形</div>
+            <div class="row wrap">
+              <button class="btn btn-sm" id="btn-fire-press">按下（锁定）</button>
+              <button class="btn btn-sm" id="btn-fire-release">松开恢复</button>
+            </div>
+            <div class="hint">支持鼠标 / 触摸长按；页面失焦或超过最长按住时间会自动恢复，避免持续输出。</div>
+          </div>
         </div>
       </div>
 
@@ -157,7 +178,20 @@
     <section class="page" id="page-waveforms">
       <div class="page-head"><div><h1>波形工坊</h1><p>在软件内绘制波形，或导入官方 HEX 帧 / CSV / pulse- 文本</p></div></div>
       <div class="wave-layout">
-        <div class="card wave-list-card"><div class="card-top"><h2>波形库</h2></div><div id="wave-list" class="wave-list"></div></div>
+        <div class="card wave-list-card">
+          <div class="card-top"><h2>波形库</h2><span class="badge" id="wave-total">0 个</span></div>
+          <div class="row wrap tiny-row">
+            <select id="wave-category-filter" class="input narrow" title="按分类筛选"></select>
+            <input id="wave-category-new" class="input narrow" placeholder="新分类名">
+            <button class="btn btn-sm" id="btn-category-add">+ 分类</button>
+          </div>
+          <div class="row wrap tiny-row">
+            <select id="wave-category-assign" class="input narrow" title="把选中波形归入分类"></select>
+            <button class="btn btn-sm" id="btn-category-assign">归入分类</button>
+            <button class="btn btn-sm btn-ghost" id="btn-category-del">删除该分类</button>
+          </div>
+          <div id="wave-list" class="wave-list"></div>
+        </div>
         <div class="card wave-editor-card">
           <div class="card-top"><h2>波形编辑器</h2><span class="badge" id="editor-info">30 帧 · 3.0s</span></div>
           <div class="row wrap editor-toolbar">
@@ -178,8 +212,10 @@
         </div>
         <div class="card wave-io-card">
           <div class="card-top"><h2>导入 / 导出</h2></div>
-          <label class="tiny">选择文件（.json / .txt / .csv / .hex）</label>
-          <input type="file" id="import-file" class="input file-input" accept=".json,.txt,.csv,.hex,.dgwave">
+          <label class="tiny">单文件或 zip 批量导入（官方 .pulse / .zip / .json / .txt）</label>
+          <input type="file" id="import-file" class="input file-input" accept=".pulse,.zip,.json,.txt,.csv,.hex,.dgwave" multiple>
+          <div class="hint">支持官方安卓 App 长按导出的 <code>.pulse</code>，以及 DG-LAB 4 的波形 zip 包；zip 内一级目录会自动成为分类。</div>
+          <div class="code-line small" id="import-result">—</div>
           <label class="tiny">或直接粘贴内容</label>
           <textarea id="import-text" class="input textarea" rows="4" placeholder='["0A0A0A0A64646464", ...]'></textarea>
           <button class="btn btn-primary" id="btn-import-text">导入文本</button>
@@ -187,6 +223,90 @@
           <label class="tiny">导出格式</label>
           <div class="row wrap"><select id="export-fmt" class="input narrow"><option value="json">JSON</option><option value="hex">HEX 数组</option><option value="pulse">pulse-A:[...]</option><option value="csv">CSV</option></select><button class="btn" id="btn-export">下载</button></div>
           <div class="hint">每帧 8 字节 HEX：前 4 字节为压缩频率(10–240)，后 4 字节为强度(0–100)，代表 100ms。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 同步与开火 ============ -->
+    <section class="page" id="page-sync">
+      <div class="page-head"><div><h1>同步与开火</h1><p>参考官方安卓 App：A/B 通道同步、按住输出 / 松开恢复</p></div></div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-top"><h2>A/B 波形同步</h2></div>
+          <label class="check"><input type="checkbox" id="sync-wave"> 播放波形时自动同步到另一通道</label>
+          <label class="tiny">同步方式</label>
+          <select id="sync-wave-mode" class="input">
+            <option value="same">相同波形</option><option value="mirror">强度互补（镜像）</option>
+            <option value="offset">相位错开半程</option>
+          </select>
+          <hr>
+          <div class="card-top"><h2>A/B 强度同步</h2></div>
+          <label class="check"><input type="checkbox" id="sync-strength"> 设置一个通道时另一通道跟随</label>
+          <label class="tiny">同步方式</label>
+          <select id="sync-strength-mode" class="input">
+            <option value="same">相同强度</option><option value="mirror">互补强度（200 − 值）</option>
+          </select>
+          <button class="btn btn-primary" id="btn-sync-save">保存同步设置</button>
+          <div class="hint" id="sync-hint">—</div>
+        </div>
+        <div class="card">
+          <div class="card-top"><h2>一键开火设置</h2><span class="badge" id="fire-state-badge">待机</span></div>
+          <div class="row wrap">
+            <label class="tiny">通道</label><select id="fire-channel" class="input narrow"><option>A</option><option>B</option><option>AB</option></select>
+            <label class="tiny">输出</label><select id="fire-target" class="input narrow"><option value="strength">固定强度</option><option value="waveform">波形</option></select>
+          </div>
+          <div class="row wrap">
+            <label class="tiny">强度</label><input type="number" id="fire-value" value="30" min="0" max="200" class="input tiny-input">
+            <label class="tiny">波形</label><select id="fire-wave" class="input"></select>
+            <label class="check"><input type="checkbox" id="fire-loop" checked> 循环</label>
+            <label class="tiny">最长按住 s</label><input type="number" id="fire-hold" value="30" min="1" max="300" class="input tiny-input">
+          </div>
+          <button class="btn btn-primary" id="btn-fire-save">保存开火设置</button>
+          <hr>
+          <div class="notice">按住控制台的「一键开火」会先记录当前强度与波形，再输出你设定的内容；松开后完整恢复（包括正在播放的波形与程序化模式）。所有输出仍经过安全上限与急停。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 设备与联动 ============ -->
+    <section class="page" id="page-link">
+      <div class="page-head"><div><h1>设备与联动</h1><p>多设备并发连接 · 配件控制 · 事件联动规则</p></div>
+        <div class="head-actions"><button class="btn btn-ghost" id="btn-devices-refresh">↻ 刷新</button></div></div>
+      <div class="card">
+        <div class="card-top"><h2>已连接设备</h2><span class="badge" id="device-count-badge">0 台</span></div>
+        <div class="device-grid" id="device-grid"></div>
+        <div class="row wrap">
+          <select id="new-device-transport" class="input"></select>
+          <input id="new-device-address" class="input" placeholder="设备地址 / 中继 URL（可选）">
+          <button class="btn btn-primary" id="btn-device-add">+ 添加设备</button>
+        </div>
+        <div class="hint">添加设备不会断开已有连接；点击卡片可切换「活动设备」，控制台上的手动控制默认作用于它。联动规则的动作可以指定任意已连接设备。</div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-top"><h2>配件控制</h2></div>
+          <label class="tiny">已连接配件</label>
+          <select id="accessory-device" class="input"></select>
+          <div id="accessory-commands" class="row wrap"></div>
+          <hr>
+          <div class="card-top"><h2>模拟配件事件</h2></div>
+          <div class="row wrap" id="simulate-buttons"></div>
+          <div class="hint">没有硬件也能验证联动：点击按钮会注入与真实配件一致的事件（爪印按钮、负鼠按键、灵猫气压）。</div>
+        </div>
+        <div class="card">
+          <div class="card-top"><h2>联动规则</h2><span class="badge" id="link-count">0 条</span></div>
+          <div id="link-rules"></div>
+          <hr>
+          <div class="card-top"><h2>新增规则</h2></div>
+          <input id="link-name" class="input" placeholder="规则名称">
+          <label class="tiny">触发事件（预设）</label>
+          <select id="link-trigger" class="input"></select>
+          <div class="row wrap">
+            <label class="tiny">动作</label><select id="link-action" class="input narrow"></select>
+            <label class="tiny">参数</label><input id="link-param" class="input narrow" placeholder="强度值或波形 key">
+          </div>
+          <button class="btn btn-primary" id="btn-link-add">+ 添加规则</button>
+          <div class="hint" id="link-result">—</div>
         </div>
       </div>
     </section>
@@ -279,7 +399,35 @@
         </div>
       </div>
       <div class="card"><div class="card-top"><h2>关于</h2></div>
-        <div class="hint">基于 DG-LAB 官方开源协议文档重新实现：<a href="https://github.com/dungeonlab-open/dglab-bluetooth-protocol" target="_blank">BLE V2/V3 与配件协议</a> · <a href="https://github.com/dungeonlab-open/dglab-websocket-server" target="_blank">WebSocket V3/V4</a> · <a href="https://github.com/iflow-mcp/0xnullai-dg-mcp" target="_blank">AI 控制参考</a>。协议文档版权归官方所有，未经授权不得商用；本项目代码 MIT。</div>
+        <div class="hint">完整作者信息、赞助与项目链接请见左侧「关于与赞助」页面。基于 DG-LAB 官方开源协议文档重新实现：<a href="https://github.com/dungeonlab-open/dglab-bluetooth-protocol" target="_blank">BLE V2/V3 与配件协议</a> · <a href="https://github.com/dungeonlab-open/dglab-websocket-server" target="_blank">WebSocket V3/V4</a> · <a href="https://github.com/iflow-mcp/0xnullai-dg-mcp" target="_blank">AI 控制参考</a>。协议文档版权归官方所有；本项目代码 MIT。</div>
+      </div>
+    </section>
+
+    <!-- ============ 关于与赞助 ============ -->
+    <section class="page" id="page-about">
+      <div class="page-head"><div><h1>关于与赞助</h1><p>作者信息、项目链接与致谢</p></div></div>
+      <div class="grid-2">
+        <div class="card about-hero">
+          <div class="about-logo">DG</div>
+          <h2 id="about-app">DG-LAB Studio</h2>
+          <p class="hint" id="about-version">—</p>
+          <p>由 <b id="about-author">—</b> 开发维护 · MIT 开源</p>
+          <p class="hint" id="about-email">—</p>
+          <a class="btn btn-sponsor" id="about-sponsor" href="https://afdian.com/a/YuzuCatStudio?utm_source=copylink&utm_medium=link" target="_blank" rel="noopener">♥ 前往爱发电赞助作者</a>
+          <div class="hint" style="margin-top:12px">如果这个项目帮到了你，赞助是让作者持续维护的最大动力。</div>
+        </div>
+        <div class="card">
+          <div class="card-top"><h2>项目与作者链接</h2></div>
+          <div id="about-links" class="about-links"></div>
+          <hr>
+          <div class="card-top"><h2>运行状态</h2></div>
+          <pre class="code-block small" id="about-runtime">—</pre>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-top"><h2>官方协议文档</h2></div>
+        <div id="about-docs" class="row wrap"></div>
+        <p class="hint" id="about-notice" style="margin-top:12px">—</p>
       </div>
     </section>
   </main>

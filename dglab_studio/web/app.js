@@ -6,6 +6,10 @@ const state = {
   config: null, status: null, transports: [], waves: [], plugins: [],
   presets: {}, tools: [], selectedTransport: 'socket_v4',
   selectedWave: 'breath', aiHistory: [], programModes: {},
+  // v0.2.4
+  categories: [], activeCategory: '', sync: null, fire: null,
+  devices: [], links: [], accessories: {}, simEvents: [],
+  triggerPresets: [], actionTypes: {}, about: null, fireBusy: false,
 };
 
 /* ---------------- 基础工具 ---------------- */
@@ -83,6 +87,9 @@ function setPage(name) {
   $$('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + name));
   $$('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.page === name));
   if (name === 'waveforms') drawCanvas();
+  if (name === 'sync') ok(() => Promise.all([loadSync(), loadFire()]))();
+  if (name === 'link') ok(() => Promise.all([loadDevices(), loadLinks()]))();
+  if (name === 'about') ok(() => loadAbout())();
 }
 
 /* ---------------- 状态 ---------------- */
@@ -164,15 +171,20 @@ async function loadRelay() {
 }
 
 /* ---------------- 波形 ---------------- */
-async function loadWaves() {
-  const d = await api('/api/waveforms');
+async function loadWaves(category) {
+  const cat = category === undefined ? state.activeCategory : category;
+  if (category !== undefined) state.activeCategory = category;
+  const d = await api('/api/waveforms' + (cat ? '?category=' + encodeURIComponent(cat) : ''));
   state.waves = d.waveforms;
+  if (d.categories) { state.categories = d.categories; renderCategoryControls(); }
   $('#wave-count').textContent = state.waves.length + ' 个波形';
+  if ($('#wave-total')) $('#wave-total').textContent = (d.total ?? state.waves.length) + ' 个';
   $('#quick-wave').innerHTML = state.waves.map(w =>
     `<option value="${esc(w.key)}">${esc(w.name)} · ${w.frame_count} 帧</option>`).join('');
   $('#wave-list').innerHTML = state.waves.map(w => `
     <div class="wave-item ${w.key === state.selectedWave ? 'active' : ''}" data-key="${esc(w.key)}">
-      <b>${esc(w.name)}</b><span>${w.frame_count} 帧 · ${w.duration}s · ${esc(w.source)}</span>
+      <b>${esc(w.name)}</b><span class="cat-tag">${esc(w.category || '未分类')}</span>
+      <span>${w.frame_count} 帧 · ${w.duration}s · ${esc(w.source)}</span>
       <span>${esc((w.description || '').slice(0, 46))}</span></div>`).join('');
   $$('.wave-item').forEach(el => el.onclick = async () => {
     state.selectedWave = el.dataset.key; loadWaves();
@@ -461,10 +473,20 @@ function bindEvents() {
     toast('试播中');
   });
   $('#import-file').onchange = ok(async (e) => {
-    const f = e.target.files[0]; if (!f) return;
-    const fd = new FormData(); fd.append('file', f);
-    const r = await api('/api/waveforms/import', { method: 'POST', body: fd });
-    await loadWaves(); toast('已导入 ' + r.name);
+    const files = [...e.target.files]; if (!files.length) return;
+    const messages = []; let total = 0;
+    for (const f of files) {
+      const fd = new FormData(); fd.append('file', f);
+      const r = await api('/api/waveforms/import-archive', { method: 'POST', body: fd });
+      total += r.count || 0;
+      messages.push(`${f.name}: 导入 ${r.count} 个`);
+      (r.errors || []).forEach(x => messages.push('  ! ' + x));
+      if (r.categories) { state.categories = r.categories; }
+    }
+    $('#import-result').textContent = messages.join('\n') || '没有可导入内容';
+    e.target.value = '';
+    await loadCategories(); await loadWaves();
+    toast(`已导入 ${total} 个波形`);
   });
   $('#btn-import-text').onclick = ok(async () => {
     const r = await post('/api/waveforms/import-text', { text: $('#import-text').value, filename: 'pasted' });
@@ -569,6 +591,7 @@ function bindEvents() {
     $('#upd-result').textContent = JSON.stringify(r, null, 2);
     toast(r.message || (r.ok ? '更新完成' : '更新失败'));
   });
+  bindV024();
 }
 
 /* ---------------- 初始化 ---------------- */
@@ -579,10 +602,295 @@ async function init() {
     renderThemeControls(); applyTheme(state.config.theme);
     await Promise.all([loadStatus(), loadTransports(), loadWaves(), loadPlugins(), loadAI(), loadUpdateInfo()]);
     fillSafety(); await loadPair(); await loadRelay();
+    await loadV024();
     bindEvents(); drawCanvas(); renderChat(); connectLive();
   } catch (e) {
     toast('初始化失败: ' + e.message, true);
     console.error(e);
   }
 }
+/* ---------------- v0.2.4：分类 / 同步 / 开火 / 多设备 / 联动 / 关于 ---------------- */
+async function loadCategories() {
+  const d = await api('/api/waveforms/categories');
+  state.categories = d.categories;
+  renderCategoryControls();
+}
+function renderCategoryControls() {
+  const filter = $('#wave-category-filter');
+  if (filter) filter.innerHTML = '<option value="">全部分类</option>' +
+    state.categories.map(c => `<option value="${esc(c)}" ${c === state.activeCategory ? 'selected' : ''}>${esc(c)}</option>`).join('');
+  const assign = $('#wave-category-assign');
+  if (assign) assign.innerHTML = state.categories.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+}
+
+async function loadSync() {
+  const d = await api('/api/sync');
+  state.sync = d.sync;
+  $('#sync-wave').checked = !!d.sync.wave;
+  $('#sync-strength').checked = !!d.sync.strength;
+  $('#sync-wave-mode').value = d.sync.wave_mode || 'same';
+  $('#sync-strength-mode').value = d.sync.strength_mode || 'same';
+  $('#quick-sync-wave').checked = !!d.sync.wave;
+  $('#quick-sync-strength').checked = !!d.sync.strength;
+  $('#sync-hint').textContent = (d.sync.wave || d.sync.strength)
+    ? '同步已开启：控制台手动控制会同时作用于 A / B' : '同步未开启';
+}
+async function saveSync(body, silent = false) {
+  await post('/api/sync', body || {
+    wave: $('#sync-wave').checked, wave_mode: $('#sync-wave-mode').value,
+    strength: $('#sync-strength').checked, strength_mode: $('#sync-strength-mode').value,
+  });
+  await loadSync();
+  if (!silent) toast('同步设置已保存');
+}
+
+async function loadFire() {
+  const d = await api('/api/fire');
+  state.fire = d.fire; state.fireHolding = !!d.holding;
+  $('#fire-channel').value = d.fire.channel || 'A';
+  $('#fire-target').value = d.fire.target || 'strength';
+  $('#fire-value').value = d.fire.value ?? 30;
+  $('#fire-loop').checked = !!d.fire.loop;
+  $('#fire-hold').value = d.fire.max_hold ?? 30;
+  $('#fire-wave').innerHTML = state.waves.map(w =>
+    `<option value="${esc(w.key)}" ${w.key === d.fire.waveform ? 'selected' : ''}>${esc(w.name)}</option>`).join('');
+  $('#fire-config-hint').textContent = d.fire.target === 'waveform'
+    ? `当前：${d.fire.channel} 通道播放「${d.fire.waveform}」${d.fire.loop ? '（循环）' : ''}`
+    : `当前：${d.fire.channel} 通道输出强度 ${d.fire.value}`;
+  renderFireState();
+}
+function renderFireState() {
+  const on = !!state.fireHolding;
+  ['#fire-badge', '#fire-state-badge'].forEach(sel => {
+    const el = $(sel); if (!el) return;
+    el.textContent = on ? '输出中' : '待机'; el.classList.toggle('on', on);
+  });
+  const btn = $('#btn-fire-hold'); if (btn) btn.classList.toggle('firing', on);
+}
+/* 串行队列：避免快速按下/松开时两个请求乱序导致强度卡住 */
+let fireQueue = Promise.resolve();
+function queueFire(path) {
+  fireQueue = fireQueue.then(async () => {
+    const r = await post(path);
+    state.fireHolding = !!r.holding;
+    renderFireState(); scheduleStatus();
+    if (r.error) toast(r.error, true);
+  }).catch(e => toast(e.message, true));
+}
+const firePress = () => queueFire('/api/fire/press');
+const fireRelease = () => queueFire('/api/fire/release');
+
+async function loadDevices() {
+  const d = await api('/api/devices');
+  state.devices = d.devices;
+  if (d.transports) state.transports = d.transports;
+  if (d.accessories) state.accessories = d.accessories;
+  renderDevices(); renderAccessorySelect();
+  $('#new-device-transport').innerHTML = state.transports.map(t =>
+    `<option value="${esc(t.key)}" ${t.key === state.selectedTransport ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
+}
+function renderDevices() {
+  $('#device-count-badge').textContent = state.devices.length + ' 台';
+  $('#device-grid').innerHTML = state.devices.length ? state.devices.map(d => `
+    <div class="device-card ${d.active ? 'active' : ''}" data-dev="${esc(d.id)}">
+      <div class="card-top"><h3>${esc(d.label)}</h3><span class="badge ${d.active ? 'on' : ''}">${d.active ? '活动设备' : '在线'}</span></div>
+      <div class="hint">${esc(d.id)} · ${esc(d.key)} · ${esc(d.state)}</div>
+      <div class="hint">A ${d.a.strength} / B ${d.b.strength}${d.battery != null ? ' · 电量 ' + d.battery : ''}</div>
+      <div class="row wrap">
+        <button class="btn btn-sm" data-dev-active="${esc(d.id)}">设为活动</button>
+        <button class="btn btn-sm btn-ghost" data-dev-del="${esc(d.id)}">断开</button>
+      </div>
+    </div>`).join('') : '<div class="hint">尚未连接设备。在下方选择协议后点击「添加设备」。</div>';
+  $$('[data-dev-active]').forEach(el => el.onclick = ok(async () => {
+    await post('/api/devices/active', { device_id: el.dataset.devActive });
+    await Promise.all([loadDevices(), loadStatus()]); toast('已切换活动设备');
+  }));
+  $$('[data-dev-del]').forEach(el => el.onclick = ok(async () => {
+    await api('/api/devices/' + encodeURIComponent(el.dataset.devDel), { method: 'DELETE' });
+    await Promise.all([loadDevices(), loadStatus()]); toast('设备已断开');
+  }));
+}
+function renderAccessorySelect() {
+  const accs = state.devices.filter(d => state.accessories[d.key]);
+  $('#accessory-device').innerHTML = accs.length
+    ? accs.map(d => `<option value="${esc(d.id)}">${esc(d.label)} · ${esc(d.id)}</option>`).join('')
+    : '<option value="">（未连接配件设备）</option>';
+  renderAccessoryCommands();
+}
+function renderAccessoryCommands() {
+  const box = $('#accessory-commands'); if (!box) return;
+  const dev = state.devices.find(d => d.id === $('#accessory-device').value);
+  const spec = dev && state.accessories[dev.key];
+  if (!spec) { box.innerHTML = '<span class="hint">先连接爪印 / 灵猫 / 负鼠等配件设备</span>'; return; }
+  box.innerHTML = spec.commands.map(c => `
+    <div class="acc-cmd" data-cmd-name="${esc(c.name)}">
+      <b>${esc(c.label)}</b>
+      <div class="row wrap">
+        ${c.args.map(a => `<input class="input tiny-input" type="${a.type === 'int' ? 'number' : 'text'}"
+            data-arg="${esc(c.name)}:${esc(a.key)}" value="${a.optional ? '' : esc(a.default ?? '')}"
+            placeholder="${esc(a.label)}">`).join('')}
+        <button class="btn btn-sm" data-acc-cmd="${esc(c.name)}">执行</button>
+      </div>
+    </div>`).join('');
+  $$('[data-acc-cmd]').forEach(el => el.onclick = ok(async () => {
+    const wrap = el.closest('.acc-cmd');
+    const args = {};
+    $$('[data-arg]', wrap).forEach(inp => {
+      if (inp.value === '') return;
+      args[inp.dataset.arg.split(':')[1]] = inp.type === 'number' ? Number(inp.value) : inp.value;
+    });
+    await post('/api/accessories/command', {
+      device_id: $('#accessory-device').value, command: wrap.dataset.cmdName, args,
+    });
+    toast('配件指令已下发'); scheduleStatus();
+  }));
+}
+
+async function loadLinks() {
+  const d = await api('/api/links');
+  state.links = d.rules; state.triggerPresets = d.trigger_presets;
+  state.actionTypes = d.action_types; state.simEvents = d.simulate_events;
+  renderLinks(); renderLinkForms();
+}
+function renderLinks() {
+  $('#link-count').textContent = state.links.length + ' 条';
+  $('#link-rules').innerHTML = state.links.length ? state.links.map(r => `
+    <div class="link-rule">
+      <label class="switch"><input type="checkbox" data-link-toggle="${esc(r.id)}" ${r.enabled ? 'checked' : ''}><span class="track"></span></label>
+      <div class="link-rule-body"><b>${esc(r.name)}</b>
+        <div class="hint">${esc((r.trigger || {}).topic || '*')} → ${esc((r.action || {}).type || '?')} · 冷却 ${r.cooldown}s</div></div>
+      <button class="btn btn-sm btn-ghost" data-link-del="${esc(r.id)}">删除</button>
+    </div>`).join('') : '<div class="hint">还没有联动规则，在下方添加一条。</div>';
+  $$('[data-link-toggle]').forEach(el => el.onchange = ok(async () => {
+    await api('/api/links/' + encodeURIComponent(el.dataset.linkToggle), {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ enabled: el.checked }),
+    });
+    await loadLinks();
+  }));
+  $$('[data-link-del]').forEach(el => el.onclick = ok(async () => {
+    await api('/api/links/' + encodeURIComponent(el.dataset.linkDel), { method: 'DELETE' });
+    await loadLinks(); toast('规则已删除');
+  }));
+}
+function renderLinkForms() {
+  $('#link-trigger').innerHTML = state.triggerPresets.map((p, i) =>
+    `<option value="${i}">${esc(p.label)}</option>`).join('');
+  $('#link-action').innerHTML = Object.entries(state.actionTypes).map(([k, v]) =>
+    `<option value="${esc(k)}">${esc(v)}</option>`).join('');
+  $('#simulate-buttons').innerHTML = state.simEvents.map((e, i) =>
+    `<button class="btn btn-sm" data-sim="${i}">${esc(e.label)}</button>`).join('');
+  $$('[data-sim]').forEach(el => el.onclick = ok(async () => {
+    const ev = state.simEvents[Number(el.dataset.sim)];
+    await post('/api/links/simulate', { topic: ev.topic, data: ev.data });
+    toast('已注入：' + ev.label); scheduleStatus();
+  }));
+}
+
+async function loadAbout() {
+  const a = await api('/api/about');
+  state.about = a;
+  $('#about-app').textContent = a.app;
+  $('#about-version').textContent = `v${a.version} · ${a.license} 开源`;
+  $('#about-author').textContent = `${a.author}（GitHub @${a.github_name}）`;
+  $('#about-email').textContent = '联系邮箱：' + a.email;
+  $('#about-sponsor').href = a.sponsor;
+  $('#side-sponsor').href = a.sponsor;
+  $('#about-links').innerHTML = a.links.map(l =>
+    `<a class="about-link ${l.primary ? 'primary' : ''}" href="${esc(l.url)}" target="_blank" rel="noopener"><b>${esc(l.label)}</b><span>${esc(l.desc)}</span></a>`).join('');
+  $('#about-docs').innerHTML = a.official_docs.map(d =>
+    `<a class="btn btn-sm" href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.label)}</a>`).join('');
+  $('#about-notice').textContent = a.notice;
+  $('#about-runtime').textContent = JSON.stringify(a.runtime, null, 2);
+}
+
+async function loadV024() {
+  await Promise.all([loadCategories(), loadSync(), loadFire(),
+                     loadDevices(), loadLinks(), loadAbout()]);
+}
+
+function bindV024() {
+  // 波形分类
+  $('#wave-category-filter').onchange = ok(e => loadWaves(e.target.value));
+  $('#btn-category-add').onclick = ok(async () => {
+    const name = $('#wave-category-new').value.trim(); if (!name) return;
+    await post('/api/waveforms/categories', { name });
+    $('#wave-category-new').value = '';
+    await loadCategories(); toast('分类已添加');
+  });
+  $('#btn-category-assign').onclick = ok(async () => {
+    const cat = $('#wave-category-assign').value;
+    await api('/api/waveforms/' + encodeURIComponent(state.selectedWave) + '/category', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ category: cat }),
+    });
+    await loadWaves(); toast('已归入「' + cat + '」');
+  });
+  $('#btn-category-del').onclick = ok(async () => {
+    const cat = state.activeCategory;
+    if (!cat) { toast('请先选择一个分类', true); return; }
+    await api('/api/waveforms/categories/' + encodeURIComponent(cat), { method: 'DELETE' });
+    state.activeCategory = '';
+    await Promise.all([loadCategories(), loadWaves('')]); toast('分类已删除，波形归入未分类');
+  });
+
+  // AB 同步
+  $('#btn-sync-save').onclick = ok(() => saveSync());
+  $('#quick-sync-wave').onchange = ok(e => saveSync({ ...state.sync, wave: e.target.checked }, true));
+  $('#quick-sync-strength').onchange = ok(e => saveSync({ ...state.sync, strength: e.target.checked }, true));
+
+  // 一键开火
+  $('#btn-fire-save').onclick = ok(async () => {
+    await post('/api/fire/config', {
+      channel: $('#fire-channel').value, target: $('#fire-target').value,
+      value: Number($('#fire-value').value), waveform: $('#fire-wave').value,
+      loop: $('#fire-loop').checked, max_hold: Number($('#fire-hold').value),
+    });
+    await loadFire(); toast('开火设置已保存');
+  });
+  const hold = $('#btn-fire-hold');
+  hold.addEventListener('pointerdown', e => { e.preventDefault(); firePress(); });
+  hold.addEventListener('pointerup', fireRelease);
+  hold.addEventListener('pointercancel', fireRelease);
+  window.addEventListener('mouseup', () => { if (state.fireHolding) fireRelease(); });
+  window.addEventListener('blur', () => { if (state.fireHolding) fireRelease(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && state.fireHolding) fireRelease();
+  });
+  $('#btn-fire-press').onclick = ok(firePress);
+  $('#btn-fire-release').onclick = ok(fireRelease);
+
+  // 多设备
+  $('#btn-device-add').onclick = ok(async () => {
+    await post('/api/device/connect', {
+      transport: $('#new-device-transport').value,
+      address: $('#new-device-address').value.trim(),
+    });
+    await Promise.all([loadDevices(), loadStatus(), loadPair()]);
+    toast('设备已添加（已有连接保持在线）');
+  });
+  $('#btn-devices-refresh').onclick = ok(async () => {
+    await Promise.all([loadDevices(), loadLinks()]); toast('已刷新');
+  });
+  $('#accessory-device').onchange = () => renderAccessoryCommands();
+
+  // 联动规则
+  $('#btn-link-add').onclick = ok(async () => {
+    const preset = state.triggerPresets[Number($('#link-trigger').value)] || {};
+    const type = $('#link-action').value;
+    const param = $('#link-param').value.trim();
+    const action = { type };
+    if (type === 'set_strength') { action.value = Number(param) || 30; action.channel = 'A'; }
+    else if (type === 'add_strength') { action.delta = Number(param) || 5; action.channel = 'A'; }
+    else if (type === 'play_waveform') { action.key = param || 'breath'; action.channel = 'A'; action.loop = false; }
+    else if (type === 'clear') { action.channel = 'A'; }
+    const r = await post('/api/links', {
+      name: $('#link-name').value.trim() || `${preset.label || '事件'} → ${state.actionTypes[type] || type}`,
+      enabled: true, cooldown: 0.5, trigger: preset.trigger || { topic: 'sensor.event' }, action,
+    });
+    $('#link-name').value = ''; $('#link-result').textContent = '已添加：' + r.rule.name;
+    await loadLinks(); toast('联动规则已添加');
+  });
+}
+
 init();

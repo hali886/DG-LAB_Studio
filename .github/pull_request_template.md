@@ -19,7 +19,7 @@ Closes #
 
 - [ ] `python -m compileall -q dglab_studio mcp_server.py tests` 通过
 - [ ] `python -m pytest tests/ -q` 通过
-- [ ] 启动演示模式后 `python tests/smoke.py` 41 项通过
+- [ ] 启动演示模式后 `python tests/smoke.py` 47 项通过
 - [ ] 新增/修改的协议字节定义已对照 DG-LAB 官方文档，并补了单元测试
 - [ ] 未引入任何 Token、API Key 或用户数据（`.env`、`userdata/`、`*token*` 均已被忽略）
 - [ ] 若改动了配置项，README 与 `.env.example` 已同步

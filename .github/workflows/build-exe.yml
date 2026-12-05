@@ -7,13 +7,12 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: '上传到的 Release tag（如 v0.1.0）'
+        description: '上传到的 Release tag（留空则按代码版本号）'
         required: false
-        default: 'v0.1.0'
-  release:
-    types: [published]
-  # push 到 main 也会自动构建并更新 v0.1.0 Release 的 EXE 资产；
-  # 打 v* 标签时则发布到对应标签的 Release。
+        default: ''
+  # 分支 push 只做构建验证，不改动任何 Release；
+  # 打 v* 标签时构建并发布到该标签的 Release。
+  # 不使用 release/published 触发器，避免自动创建 Release 后再次触发自身。
   push:
     branches: [main]
     tags: ['v*']
@@ -43,6 +42,15 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt "pyinstaller>=6.3,<7"
+
+      - name: 计算版本标签
+        id: ver
+        shell: pwsh
+        run: |
+          $v = (python -c "from dglab_studio import __version__; print(__version__)").Trim()
+          "version=$v" >> $env:GITHUB_OUTPUT
+          "tag=v$v" >> $env:GITHUB_OUTPUT
+          Write-Host "当前版本: $v"
 
       - name: 构建单文件 EXE
         run: python -m PyInstaller --clean --noconfirm --distpath dist --workpath build packaging/dglab_studio.spec
@@ -121,9 +129,11 @@ jobs:
           if-no-files-found: error
 
       - name: 上传到 GitHub Release
+        # 分支 push 只验证构建，绝不改动任何 Release 资产
+        if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.release_tag || github.event.release.tag_name || (startsWith(github.ref, 'refs/tags/v') && github.ref_name) || 'v0.1.0' }}
+          tag_name: ${{ inputs.release_tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || steps.ver.outputs.tag }}
           files: |
             dist/DG-LAB_Studio-v*-win64.exe
             dist/DG-LAB_Studio-v*-win64.zip

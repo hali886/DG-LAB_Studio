@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dglab-studio"
-version = "0.1.0"
+version = "0.2.4"
 description = "模块化 DG-LAB 设备控制工作台：全协议栈 / 插件 / AI / 波形编辑 / 主题"
 readme = "README.md"
 requires-python = ">=3.10"

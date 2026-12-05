@@ -18,7 +18,12 @@
 - **强模块化**：传输层 / 控制器 / 插件 / AI / API / UI 分层隔离，插件丢进 `plugins/` 即自动发现。
 - **插件管理页**：启用、禁用、热重载、配置持久化、自定义命令与自定义面板。
 - **AI 控制**：MCP 风格工具集（15 个工具）+ 离线规则引擎（无需 API Key）/ OpenAI 兼容接口，附 stdio MCP 桥。
-- **波形工坊**：内置官方呼吸/潮汐波形，支持导入、Canvas 绘制、导出为官方 8 字节 HEX 帧。
+- **波形工坊**：内置官方呼吸/潮汐波形，支持导入官方 App `.pulse`、**zip 批量导入**、Canvas 绘制、导出为官方 8 字节 HEX 帧；波形可**自定义分类**。
+- **多设备并发**（v0.2.4）：同时连接多台主机与配件，切换活动设备、单独断开，急停作用于全部设备。
+- **AB 通道同步**（v0.2.4）：强度同步（同值 / 镜像）与波形同步（同值 / 镜像 / 偏移），对齐官方安卓 App。
+- **一键开火**（v0.2.4）：按住输出自定义强度或波形，松开自动恢复按下前的状态，带最长按住保护与失焦自动释放。
+- **设备联动与配件页**（v0.2.4）：事件规则引擎（如爪印按下 → 开火）、爪印 / 灵猫 / 负鼠具名指令，无硬件也能模拟验证。
+- **关于与赞助**（v0.2.4）：作者信息、仓库、GitHub 主页、邮箱、B 站与爱发电入口。
 - **程序化模式**：线性渐变、正弦呼吸、随机、节奏波形、平台维持。
 - **界面可定制**：CSS 变量主题、5 套预设、自定义配色、背景图 / 模糊 / 透明度。
 - **更新渠道走 GitHub**：**默认不检查更新**，仅在设置页手动触发。
@@ -49,8 +54,8 @@
 不想装 Python？直接下载打包好的单文件程序：
 
 - 前往 [Releases](https://github.com/hali886/DG-LAB_Studio/releases) 下载
-  `DG-LAB_Studio-v0.1.0-win64.exe`（单文件）或
-  `DG-LAB_Studio-v0.1.0-win64.zip`（便携包，含使用说明与 `.env.example`）。
+  `DG-LAB_Studio-v0.2.4-win64.exe`（单文件）或
+  `DG-LAB_Studio-v0.2.4-win64.zip`（便携包，含使用说明与 `.env.example`）。
 - 双击运行，稍等几秒后浏览器自动打开 `http://127.0.0.1:8765/`；
   **黑色控制台窗口是服务进程，关闭它即退出程序**。
 - 首次运行会在 exe 同目录生成 `userdata/`（配置、背景图、自制波形）与
@@ -64,6 +69,10 @@
 > EXE 版不打包 `bleak`，因此「BLE 直连」会自动降级为模拟后端；请优先使用
 > **DG-LAB App + WebSocket 中继**（不需要电脑蓝牙）。确实需要蓝牙直连时，
 > 请用下面的 Python 源码版并额外安装 `bleak`。
+>
+> v0.2.4 便携版已内置「同步与开火」「设备与联动」「关于与赞助」页面，
+> 支持直接导入官方 App `.pulse` 波形与 zip 批量包；完整更新内容见
+> [CHANGELOG.md](CHANGELOG.md)。
 
 想自己构建（在哪个平台构建就产出哪个平台的可执行文件）：
 
@@ -111,7 +120,7 @@ dglab-studio --demo
 python -m dglab_studio --demo
 ```
 
-浏览器打开 **http://127.0.0.1:8765/** ，左侧导航包含：控制台、连接与协议、波形工坊、插件管理、AI 助手、设置与更新。
+浏览器打开 **http://127.0.0.1:8765/** ，左侧导航包含：控制台、连接与协议、波形工坊、插件管理、AI 助手、设置与更新，以及 v0.2.4 新增的**同步与开火、设备与联动、关于与赞助**。
 
 常用参数：
 
@@ -144,12 +153,28 @@ dglab-studio --host 0.0.0.0 --v4-port 9998 --v3-port 9999
 
 - 内置官方「呼吸」「潮汐」及脉冲、正弦、轻敲等波形（`waveforms/`）。
 - 「波形工坊」用 Canvas 拖动绘制强度曲线，自动生成官方 8 字节 HEX 帧（每帧 100ms，4 组 25ms 子帧）。
-- 支持导入 / 导出：JSON、官方 HEX 数组、`A:[...]` / `pulse-A:[...]`、CSV / 文本。
+- **官方 App `.pulse`**（v0.2.4）：手机 App 导出的 `.pulse` 文本可直接导入，程序解析休息时长、播放速率、小节与强度锚点，近似换算为官方 HEX 帧（对齐官方 50 秒队列，最多 500 帧）；兼容 URL 编码、base64 与 `preset-A:` 包装。
+- **zip 批量导入**（v0.2.4）：直接导入 App 批量导出的压缩包，**zip 内一级目录名自动成为分类**；单个 `.pulse` 文件同样支持。
+- **自定义分类**（v0.2.4）：新增 / 重命名 / 删除分类，把波形归入分类并按分类筛选。
+- 支持导入 / 导出：JSON、官方 HEX 数组、`A:[...]` / `pulse-A:[...]`、CSV / 文本、旧版集合 `.txt`。
 - 帧格式示例（频率 10、强度 100）：`0A0A0A0A64646464`。
 
 REST 示例：
 
 ```bash
+# 导入官方 App .pulse 单文件，或 zip 批量包
+curl -X POST http://127.0.0.1:8765/api/waveforms/import-archive -F 'file=@my.pulse'
+curl -X POST http://127.0.0.1:8765/api/waveforms/import-archive -F 'file=@批量导出.zip'
+
+# 分类：查看 / 新增 / 归入 / 筛选
+curl http://127.0.0.1:8765/api/waveforms/categories
+curl -X POST http://127.0.0.1:8765/api/waveforms/categories \
+  -H 'Content-Type: application/json' -d '{"name":"我的分类"}'
+curl -X PUT http://127.0.0.1:8765/api/waveforms/breath/category \
+  -H 'Content-Type: application/json' -d '{"category":"我的分类"}'
+curl 'http://127.0.0.1:8765/api/waveforms?category=我的分类'
+
+# 文本导入（HEX 数组）
 curl -X POST http://127.0.0.1:8765/api/waveforms/import-text \
   -H 'Content-Type: application/json' \
   -d '{"text":"[\"0A0A0A0A64646464\",\"0A0A0A0A00000000\"]","filename":"my.json"}'
@@ -285,6 +310,53 @@ DG_STUDIO_V4_PORT=9998
 
 ---
 
+## v0.2.4：多设备、同步、开火与联动
+
+v0.2.4 把控制器从「单设备」升级为**多会话**，并新增「同步与开火」「设备与联动」「关于与赞助」三个页面。完整清单见 [CHANGELOG.md](CHANGELOG.md)。
+
+### 多设备并发
+
+连接第二台设备不再断开第一台。`GET /api/devices` 列出全部会话，`POST /api/devices/active` 切换活动设备，`DELETE /api/devices/{id}` 单独断开。不传 `device_id` 的旧接口仍作用于活动设备，急停与全部停止覆盖所有设备。
+
+### AB 通道同步
+
+在「同步与开火」页开启，对齐官方安卓 App：
+
+| 类型 | 模式 | 行为 |
+| --- | --- | --- |
+| 强度同步 | `same` | 设置 A 时 B 写入同值 |
+| 强度同步 | `mirror` | B 写入镜像互补值 |
+| 波形同步 | `same` | 播放波形时另一通道输出相同帧 |
+| 波形同步 | `mirror` / `offset` | 镜像 / 相位偏移帧 |
+
+程序化模式会自行分别控制 A/B，此时跳过同步以免互相覆盖。
+
+### 一键开火
+
+按下前快照当前强度、波形与程序化模式；按下输出自定义强度或波形，松开**恢复快照**。带最长按住 watchdog、页面失焦 / 切换标签自动释放、请求串行队列；所有输出仍经过 `SafetyGuard`。
+
+```bash
+curl -X POST http://127.0.0.1:8765/api/fire/config \
+  -H 'Content-Type: application/json' \
+  -d '{"channel":"A","target":"strength","value":40,"max_hold":30}'
+curl -X POST http://127.0.0.1:8765/api/fire/press     # 按下
+curl -X POST http://127.0.0.1:8765/api/fire/release   # 松开，自动恢复
+```
+
+### 设备联动规则
+
+规则监听事件总线（`sensor.event` / `game.event` / `device.state` / `device.report`），按 `topic` + `match` + `when` 条件 + `cooldown` 匹配，触发一键开火按下 / 松开、设置或增减强度、播放波形、清空、停止、急停等动作。内置「爪印按下 → 一键开火」等示例；`POST /api/links/simulate` 可手动注入事件，**没有硬件也能验证整条链路**。
+
+### 配件控制
+
+「设备与联动」页提供爪印（LED、数据流、随机触发、角度校准）、灵猫（气压流、气压归零、屏幕翻转）、负鼠（振动强度、清脉冲、全停）的具名指令白名单，经 `POST /api/accessories/command` 下发。
+
+### 关于与赞助
+
+「关于与赞助」页与 `GET /api/about` 共用 `about.py` 信息源：作者 `YuzuCatStudio`、仓库、[GitHub 个人主页](https://github.com/hali886)、邮箱 `hali886-mc@qq.com`、[哔哩哔哩主页](https://space.bilibili.com/3546818719778864) 与 [爱发电赞助](https://afdian.com/a/YuzuCatStudio)。
+
+---
+
 ## 更新
 
 软件内保留 GitHub 更新渠道，**默认不检查更新**（启动时不发起任何网络请求）。在「设置与更新」页手动点击「检查更新」才会访问 GitHub Releases API；当前目录是 git 仓库时可执行 `git pull --ff-only`。
@@ -311,10 +383,10 @@ python tests/test_codec.py          # 或 pytest tests/
 
 # 端到端冒烟测试：先启动服务
 python -m dglab_studio --demo --no-browser
-python tests/smoke.py              # 41 项，含 V3/V4 中继真实 WebSocket 帧
+python tests/smoke.py              # 47 项，含 V3/V4 中继真实 WebSocket 帧
 ```
 
-当前状态：编解码单测 **9/9**、冒烟测试 **41/41** 全部通过。
+当前状态：单元测试 **22/22**（含 v0.2.4 专项用例）、端到端冒烟测试 **47/47** 全部通过。
 
 每次 `push` / Pull Request 都会由 GitHub Actions（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）在 Python **3.10 / 3.11 / 3.12** 上自动执行编译检查、单测与上述端到端冒烟测试（演示模式启动服务后跑 V3/V4 中继真实帧）。
 
@@ -329,18 +401,23 @@ dglab_studio/
 │   ├── ble/            # V3、V2、爪印、灵猫、负鼠、BLE 后端
 │   └── socket/         # V3/V4 中继服务端与控制端客户端
 ├── core/               # 控制器、安全护栏、波形库、程序化模式
+│   ├── pulse.py        # 官方 App .pulse 波形解析（v0.2.4）
+│   └── automation.py   # AB 同步 / 一键开火 / 设备联动规则引擎（v0.2.4）
 ├── plugins/            # 插件基类、管理器、内置插件
 ├── ai/                 # MCP 风格工具、Provider、Agent
 ├── api/                # FastAPI HTTP / WebSocket 路由
+│   └── extras.py       # 多设备 / 同步 / 开火 / 联动 / 配件 / 关于（v0.2.4）
 ├── web/                # 本地 SPA（HTML / CSS / JS）
 ├── config.py           # 配置持久化
 ├── events.py           # 事件总线
+├── about.py            # 作者、赞助与链接统一信息源（v0.2.4）
 ├── updater.py          # GitHub 更新渠道
 └── app.py              # 应用组装
 plugins/                # ← 你的自定义插件放这里（自动发现）
 waveforms/              # 内置波形
-tests/                  # 单测与冒烟测试
+tests/                  # 单测与冒烟测试（含 test_v024.py）
 mcp_server.py           # MCP stdio 桥
+CHANGELOG.md            # 版本更新日志
 ```
 
 核心设计：`Transport` 抽象 + `TransportRegistry` 让上层只依赖统一接口；`EventBus` 让协议层、插件、AI、UI 松耦合；`DeviceController` 作为唯一门面；`SafetyGuard` 拦截所有控制来源。

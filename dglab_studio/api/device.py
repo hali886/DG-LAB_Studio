@@ -50,8 +50,9 @@ async def connect(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
 
 
 @router.post("/disconnect")
-async def disconnect() -> dict[str, Any]:
-    await _c().disconnect()
+async def disconnect(body: dict[str, Any] = Body(default={})) -> dict[str, Any]:
+    # 不传 device_id 时断开全部（兼容旧版「断开」按钮）
+    await _c().disconnect(body.get("device_id") or None)
     return {"ok": True}
 
 

@@ -110,8 +110,9 @@ class ProgramRunner:
             a, b = a_min, b_min
 
         if self.mode != "pulse_train":
-            await self.controller.set_strength("A", a)
-            await self.controller.set_strength("B", b)
+            # 程序模式自行分别设置 A/B，跳过 AB 同步以免互相覆盖
+            await self.controller.set_strength("A", a, sync=False)
+            await self.controller.set_strength("B", b, sync=False)
         else:
             every = max(1.0, float(p["every"]))
             if tick == 0 or elapsed - getattr(self, "_last_pulse", -every) >= every:
