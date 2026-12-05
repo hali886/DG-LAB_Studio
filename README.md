@@ -1,0 +1,261 @@
+# DG-LAB Studio
+
+> 基于 DG-LAB 官方全协议的**模块化 Python 控制工作台**。
+> 有蓝牙可直连设备；**没有蓝牙也能用** —— 通过 DG-LAB App + WebSocket 中继控制。
+
+一个本地运行的 Web 应用（FastAPI + 原生前端，无构建步骤）：把 DG-LAB 官方公开的 BLE、SOCKET 协议统一封装成一套传输层，在此之上提供手动控制、波形工坊、插件联动、AI 控制与主题定制。所有控制指令都经过同一套安全护栏与急停机制。
+
+---
+
+## 特性
+
+- **全协议覆盖**：郊狼 3.0 / 2.0、爪印、灵猫、负鼠、旧 SOCKET V2/V3、官方 WebSocket V4，以及无设备的演示模式。
+- **没有蓝牙也能用**：内置 V3(9999) / V4(9998) 中继服务端，DG-LAB App 扫码即可接入；控制端也可连接外部中继。
+- **强模块化**：传输层 / 控制器 / 插件 / AI / API / UI 分层隔离，插件丢进 `plugins/` 即自动发现。
+- **插件管理页**：启用、禁用、热重载、配置持久化、自定义命令与自定义面板。
+- **AI 控制**：MCP 风格工具集（15 个工具）+ 离线规则引擎（无需 API Key）/ OpenAI 兼容接口，附 stdio MCP 桥。
+- **波形工坊**：内置官方呼吸/潮汐波形，支持导入、Canvas 绘制、导出为官方 8 字节 HEX 帧。
+- **程序化模式**：线性渐变、正弦呼吸、随机、节奏波形、平台维持。
+- **界面可定制**：CSS 变量主题、5 套预设、自定义配色、背景图 / 模糊 / 透明度。
+- **更新渠道走 GitHub**：**默认不检查更新**，仅在设置页手动触发。
+- **安全优先**：A/B 通道上限、单次步长、会话时长、急停、AI 独立强度上限、波形帧合法性校验、密钥不落盘。
+
+---
+
+## 协议覆盖
+
+| 传输 key | 协议 / 设备 | 需要电脑蓝牙 | 说明 |
+|---|---|---|---|
+| `ble_v3` | 郊狼 3.0 · BLE V3（`B0`/`BF`/`B1`） | 是 | 官方推荐，`0x180C` / 写 `0x150A` / 通知 `0x150B`，每 100ms 写 20 字节 |
+| `ble_v2` | 郊狼 2.0 · BLE V2（`PWM_AB2`/`A34`/`B34`） | 是 | 兼容旧设备，V3 波形自动降级为 X/Y/Z |
+| `ble_pawprints` | 爪印无线按钮 V1.1 | 是 | 输入型配件，按键 / 姿态 / 触发事件 |
+| `ble_civet` | 灵猫边缘控制传感器 V1 | 是 | 输入型配件，气压上报 |
+| `ble_opossum` | 负鼠振动控制器 V1 | 是 | 输出型配件，振动波形与按键状态 |
+| `socket_v4` | 官方 WebSocket V4 RPC | **否** | 推荐的无蓝牙路线，走 DG-LAB App 中继 |
+| `socket_v3` | 旧 SOCKET V2/V3 | **否** | 兼容旧版 App / 旧协议 |
+| `mock` | 演示模式 · 无设备模拟 | **否** | 完整体验界面、插件、AI 与波形逻辑 |
+
+> 未安装 `bleak` 或电脑无蓝牙时，BLE 后端会自动降级为模拟后端，程序仍可正常启动。
+
+---
+
+## 安装
+
+需要 **Python >= 3.10**。
+
+```bash
+git clone https://github.com/hali886/DG-LAB_Studio.git
+cd DG-LAB_Studio
+
+# 方式一：可编辑安装（推荐）
+pip install -e .
+
+# 方式二：仅装依赖
+pip install -r requirements.txt
+
+# 需要真实 BLE 直连时，额外安装可选依赖
+pip install -e ".[ble]"        # 或 pip install bleak>=0.22
+```
+
+---
+
+## 快速开始
+
+```bash
+# 演示模式（无需任何硬件，启动后自动打开浏览器）
+dglab-studio --demo
+# 或
+python -m dglab_studio --demo
+```
+
+浏览器打开 **http://127.0.0.1:8765/** ，左侧导航包含：控制台、连接与协议、波形工坊、插件管理、AI 助手、设置与更新。
+
+常用参数：
+
+```bash
+dglab-studio --demo --no-browser --http-port 8765   # 不自动开浏览器
+dglab-studio --host 0.0.0.0 --v4-port 9998 --v3-port 9999
+```
+
+中继服务随主程序一起启动：V4 在 `9998`、V3 在 `9999`（可在设置或环境变量中修改）。
+
+---
+
+## 三种连接路线
+
+**① 有蓝牙 · 直连设备（V3 推荐）**
+在「连接与协议」页选择 `ble_v3` → 扫描 → 连接。程序会按官方要求重连后重新写入 `BF` 软上限。
+
+**② 无蓝牙 · 通过 DG-LAB App 中继（推荐给台式机）**
+1. 选择 `socket_v4`（或 `socket_v3`）并连接；
+2. 页面会显示配对二维码（也可由 `/api/qr.png` 生成）；
+3. 用 DG-LAB App 扫码连接；手机通过蓝牙连设备，电脑完全不需要蓝牙；
+4. 二维码里的局域网地址需保证手机与电脑在同一网络。
+
+**③ 无硬件 · 演示模式**
+`--demo` 或选择 `mock`，所有控制仍经过安全护栏与事件总线，适合开发插件和调试界面。
+
+---
+
+## 波形
+
+- 内置官方「呼吸」「潮汐」及脉冲、正弦、轻敲等波形（`waveforms/`）。
+- 「波形工坊」用 Canvas 拖动绘制强度曲线，自动生成官方 8 字节 HEX 帧（每帧 100ms，4 组 25ms 子帧）。
+- 支持导入 / 导出：JSON、官方 HEX 数组、`A:[...]` / `pulse-A:[...]`、CSV / 文本。
+- 帧格式示例（频率 10、强度 100）：`0A0A0A0A64646464`。
+
+REST 示例：
+
+```bash
+curl -X POST http://127.0.0.1:8765/api/waveforms/import-text \
+  -H 'Content-Type: application/json' \
+  -d '{"text":"[\"0A0A0A0A64646464\",\"0A0A0A0A00000000\"]","filename":"my.json"}'
+```
+
+---
+
+## 插件开发
+
+在**项目根目录的 `plugins/`** 放一个 `.py` 文件即可被自动发现（内置示例见 `dglab_studio/plugins/builtin/`）。插件拿到的 `ctx.controller` 与界面走的是**同一套安全限制**。
+
+```python
+# plugins/hello.py
+from dglab_studio.plugins.base import Plugin, PluginManifest
+
+class HelloPlugin(Plugin):
+    manifest = PluginManifest(
+        id="hello", name="示例插件", version="1.0.0",
+        description="收到游戏事件时播放一段波形", author="you",
+        permissions=["device.control"],
+    )
+
+    async def on_enable(self):
+        self.ctx.log.info("hello 已启用")
+
+    async def on_event(self, event: dict):
+        # 订阅事件总线上的全部事件（可用 event["topic"] 过滤）
+        if event.get("topic") == "game.damage":
+            await self.ctx.play("tap", channel="A")
+
+    def commands(self):
+        # 暴露给 REST / UI：POST /api/plugins/hello/command/ping
+        return {"ping": lambda payload: {"pong": True}}
+
+    def panel_html(self):
+        return "<p>插件管理页里的自定义面板</p>"
+```
+
+- 生命周期钩子：`on_load` / `on_enable` / `on_disable` / `on_unload` / `on_event` / `tick`（设 `tick_interval > 0` 启用周期任务）。
+- 便捷方法：`ctx.set_strength()`、`ctx.play()`、`ctx.stop()`、`ctx.emit()`、`ctx.status()`。
+- 管理页支持启用 / 禁用 / **热重载** / 配置持久化；配置写在 `userdata/plugins.json`（不入库）。
+
+内置插件：`game_link`（HTTP / JSONL 游戏事件联动）、`sensor_bridge`（爪印 / 灵猫 / 负鼠 / App 反馈联动）。
+
+---
+
+## AI 控制与 MCP
+
+- 内置 **15 个 MCP 风格工具**：状态查询、协议列举、扫描、连接、强度、波形、程序模式、急停等。
+- 默认使用**离线规则引擎**（`local`），无需 API Key；也可在设置页配置 OpenAI 兼容接口（`base_url` + `api_key` + `model`）。
+- `allow_control=false` 时 AI 只返回计划、不下发指令；AI 有**独立强度上限**（默认 60）。
+- 附 `mcp_server.py`（stdio JSON-RPC 桥），可接入 Claude Desktop / Claude Code 等 MCP 客户端：
+
+```json
+{
+  "mcpServers": {
+    "dglab-studio": {
+      "command": "python",
+      "args": ["/绝对路径/DG-LAB_Studio/mcp_server.py"]
+    }
+  }
+}
+```
+
+> 桥接只转发到 Studio 的 HTTP API，**不绕过**安全护栏。工具设计参考了社区项目 `iflow-mcp/0xnullai-dg-mcp` 并做了扩展。
+
+---
+
+## 主题与配置
+
+- 设置页可切换 5 套预设、自定义强调色、上传背景图、调整模糊与透明度。
+- 配置保存在 `userdata/config.json`（已被 `.gitignore` 忽略）；密钥**只从环境变量读取，不写入配置文件**。
+- 复制 `.env.example` 为 `.env` 可配置 AI、更新渠道、监听端口等：
+
+```env
+DG_STUDIO_AI_API_KEY=              # 可选，留空用离线引擎
+DG_STUDIO_GITHUB_TOKEN=            # 可选，仅用于读取私有仓库 Releases
+DG_STUDIO_UPDATE_REPO=hali886/DG-LAB_Studio
+DG_STUDIO_HTTP_PORT=8765
+DG_STUDIO_V3_PORT=9999
+DG_STUDIO_V4_PORT=9998
+```
+
+---
+
+## 更新
+
+软件内保留 GitHub 更新渠道，**默认不检查更新**（启动时不发起任何网络请求）。在「设置与更新」页手动点击「检查更新」才会访问 GitHub Releases API；当前目录是 git 仓库时可执行 `git pull --ff-only`。
+
+---
+
+## 安全说明
+
+- A/B 通道强度上限（默认 100）、单次步长限制（默认 20）、可选会话时长与二次确认。
+- **急停**：立即把两通道写为绝对零；急停期间拒绝一切非零写入。
+- 波形帧必须通过 `^[0-9A-Fa-f]{16}$` 校验，非法帧直接拒绝。
+- AI 独立上限、插件与手动控制共用同一 `SafetyGuard`。
+- `.gitignore` 排除 `.env`、`*token*`、`*.pat`、`credentials.json`、`userdata/` 等；配置对外接口对密钥脱敏。
+
+> 本项目涉及电刺激设备，请务必遵守设备厂商的安全指引，从低强度开始，理性、安全使用。作者不对使用后果承担责任。
+
+---
+
+## 测试
+
+```bash
+# 协议字节级单测（用官方 README 的真实示例字节做断言）
+python tests/test_codec.py          # 或 pytest tests/
+
+# 端到端冒烟测试：先启动服务
+python -m dglab_studio --demo --no-browser
+python tests/smoke.py              # 41 项，含 V3/V4 中继真实 WebSocket 帧
+```
+
+当前状态：编解码单测 **9/9**、冒烟测试 **41/41** 全部通过。
+
+---
+
+## 项目结构
+
+```
+dglab_studio/
+├── protocols/          # 协议与传输实现（ble/ socket/ mock/ codec.py）
+│   ├── codec.py        # 官方协议字节级编解码（纯函数）
+│   ├── ble/            # V3、V2、爪印、灵猫、负鼠、BLE 后端
+│   └── socket/         # V3/V4 中继服务端与控制端客户端
+├── core/               # 控制器、安全护栏、波形库、程序化模式
+├── plugins/            # 插件基类、管理器、内置插件
+├── ai/                 # MCP 风格工具、Provider、Agent
+├── api/                # FastAPI HTTP / WebSocket 路由
+├── web/                # 本地 SPA（HTML / CSS / JS）
+├── config.py           # 配置持久化
+├── events.py           # 事件总线
+├── updater.py          # GitHub 更新渠道
+└── app.py              # 应用组装
+plugins/                # ← 你的自定义插件放这里（自动发现）
+waveforms/              # 内置波形
+tests/                  # 单测与冒烟测试
+mcp_server.py           # MCP stdio 桥
+```
+
+核心设计：`Transport` 抽象 + `TransportRegistry` 让上层只依赖统一接口；`EventBus` 让协议层、插件、AI、UI 松耦合；`DeviceController` 作为唯一门面；`SafetyGuard` 拦截所有控制来源。
+
+---
+
+## 许可证与第三方声明
+
+本项目代码采用 **MIT License**，见 [LICENSE](LICENSE)。
+
+协议实现依据 DG-LAB 官方开源仓库 `dungeonlab-open` 的公开文档编写（`dglab-bluetooth-protocol`、`dglab-websocket-server`、`dglab-kit` 等）。**官方协议文档与 SDK 的版权及授权归 DG-LAB 所有**：协议文档明确声明「未经授权请勿将本内容用于任何商业用途」，SDK 仓库采用 GPL-3.0。本仓库仅重新实现协议交互逻辑，未复制官方文档原文或官方 SDK 源码。商业使用请先与 DG-LAB 官方联系取得授权。
+
+本项目与 DG-LAB 官方无隶属或背书关系。
