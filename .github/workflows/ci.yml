@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 设置 Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: 安装依赖
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+
+      - name: 编译检查
+        run: python -m compileall -q dglab_studio mcp_server.py tests
+
+      - name: 应用可导入 / 路由自检
+        run: |
+          python -c "from dglab_studio.app import app; n = len(app.routes); print('routes =', n); assert n > 50"
+
+      - name: 协议字节级单元测试
+        run: python -m pytest tests/ -q
+
+      - name: 端到端冒烟测试（演示模式 + V3/V4 中继真实帧）
+        run: |
+          set -e
+          python -m dglab_studio --demo --no-browser --http-port 8765 \
+            > /tmp/dglab-studio.log 2>&1 &
+          PID=$!
+          trap 'kill "$PID" 2>/dev/null || true; echo "----- 服务日志 -----"; cat /tmp/dglab-studio.log' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8765/health > /dev/null 2>&1; then
+              echo "服务已就绪（第 $i 次探测）"
+              break
+            fi
+            sleep 0.5
+          done
+          curl -fsS http://127.0.0.1:8765/health
+          python tests/smoke.py

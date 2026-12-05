@@ -1,5 +1,9 @@
 # DG-LAB Studio
 
+[![CI](https://github.com/hali886/DG-LAB_Studio/actions/workflows/ci.yml/badge.svg)](https://github.com/hali886/DG-LAB_Studio/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
 > 基于 DG-LAB 官方全协议的**模块化 Python 控制工作台**。
 > 有蓝牙可直连设备；**没有蓝牙也能用** —— 通过 DG-LAB App + WebSocket 中继控制。
 
@@ -55,7 +59,12 @@ pip install -r requirements.txt
 
 # 需要真实 BLE 直连时，额外安装可选依赖
 pip install -e ".[ble]"        # 或 pip install bleak>=0.22
+
+# 需要跑测试 / 本地开发时
+pip install -e ".[dev]"
 ```
+
+> 二维码配对依赖 `qrcode[pil]`（已列入核心依赖），BLE 依赖 `bleak` 始终可选 —— 没装也能启动，BLE 后端会自动降级为模拟后端。
 
 ---
 
@@ -222,6 +231,8 @@ python tests/smoke.py              # 41 项，含 V3/V4 中继真实 WebSocket �
 ```
 
 当前状态：编解码单测 **9/9**、冒烟测试 **41/41** 全部通过。
+
+每次 `push` / Pull Request 都会由 GitHub Actions（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）在 Python **3.10 / 3.11 / 3.12** 上自动执行编译检查、单测与上述端到端冒烟测试（演示模式启动服务后跑 V3/V4 中继真实帧）。
 
 ---
 

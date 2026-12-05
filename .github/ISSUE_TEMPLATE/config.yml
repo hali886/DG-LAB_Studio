@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "📖 使用文档 / 常见问题"
+    url: https://github.com/hali886/DG-LAB_Studio#readme
+    about: 安装、三种连接路线、波形格式、插件开发与 MCP 接入都写在 README 里
+  - name: "🔌 插件开发咨询"
+    url: https://github.com/hali886/DG-LAB_Studio/discussions
+    about: 讨论插件写法、联动玩法与自定义控制模式
+  - name: "🔒 安全问题（请勿公开提交）"
+    url: https://github.com/hali886/DG-LAB_Studio/security/advisories/new
+    about: 涉及凭据泄露或安全漏洞请私下报告，不要发公开 Issue

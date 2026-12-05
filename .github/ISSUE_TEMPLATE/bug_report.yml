@@ -1,0 +1,88 @@
+name: "🐛 问题反馈"
+description: 报告 DG-LAB Studio 的缺陷、异常行为或连接问题
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！提交前请先确认已阅读 [README](https://github.com/hali886/DG-LAB_Studio#readme) 中的「连接路线」与「安全说明」。
+
+        > **请勿在此粘贴任何 GitHub Token、AI API Key 或账号凭据。** 如确需提供日志，请先自行脱敏。
+
+  - type: input
+    id: version
+    attributes:
+      label: 软件版本
+      description: 设置页显示的当前版本，或 `pip show dglab-studio` 的 Version
+      placeholder: "0.1.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: 操作系统
+      options:
+        - Windows 11
+        - Windows 10
+        - macOS
+        - Linux（Ubuntu / Debian）
+        - Linux（其它发行版）
+        - 其它
+    validations:
+      required: true
+
+  - type: dropdown
+    id: transport
+    attributes:
+      label: 使用的连接协议
+      description: 出问题时的连接与协议页里选择的传输方式（可多选）
+      multiple: true
+      options:
+        - 郊狼 3.0 · BLE V3 直连
+        - 郊狼 2.0 · BLE V2 直连
+        - WebSocket V4（App 中继）
+        - 旧 SOCKET V3（App 中继）
+        - 配件（爪印 / 灵猫 / 负鼠）
+        - 演示模式（mock，无设备）
+        - 尚未连接 / 连接阶段就失败
+    validations:
+      required: true
+
+  - type: textarea
+    id: what
+    attributes:
+      label: 现象描述
+      description: 期望发生什么，实际发生了什么？
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: 复现步骤
+      description: 尽量给出可稳定复现的最短步骤
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志 / 截图
+      description: 终端输出、浏览器控制台或界面截图（请先删掉任何敏感信息）
+      render: shell
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 确认
+      options:
+        - label: 我已确认提交内容不含 Token、API Key 等凭据
+          required: true
+        - label: 我已阅读 README 与「设置与更新」页的安全说明
+          required: true

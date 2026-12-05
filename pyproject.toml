@@ -13,9 +13,12 @@ authors = [{ name = "dglab-studio contributors" }]
 dependencies = [
     "fastapi>=0.110",
     "uvicorn>=0.27",
-    "websockets>=12",
+    # 代码使用 websockets.asyncio.*（13.0+ 才提供），下限不能是 12
+    "websockets>=13",
     "requests>=2.31",
     "python-multipart>=0.0.9",
+    # App 扫码配对二维码（/api/qr.png）
+    "qrcode[pil]>=7.4",
 ]
 
 [project.optional-dependencies]

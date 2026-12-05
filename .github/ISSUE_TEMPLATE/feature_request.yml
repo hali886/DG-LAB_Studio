@@ -1,0 +1,57 @@
+name: "✨ 功能建议"
+description: 提议新协议、新控制方式、插件能力或界面改进
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        欢迎提想法。若你打算自己实现，也可以直接开 PR —— 插件相关的需求尤其适合用插件扩展，不必改核心代码。
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: 涉及范围
+      options:
+        - 设备协议 / 新硬件
+        - 插件系统 / 插件 API
+        - AI 与 MCP 控制
+        - 波形工坊 / 波形格式
+        - Web 界面 / 主题
+        - 控制模式 / 联动玩法
+        - 文档 / 示例
+        - 其它
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 想解决的问题
+      description: 现在哪里不方便、或有什么场景没法覆盖？
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 建议的做法
+      description: 你期望的行为或接口，越具体越好
+    validations:
+      required: true
+
+  - type: textarea
+    id: protocol
+    attributes:
+      label: 协议 / 资料链接（如有）
+      description: 若涉及新设备或新协议，请附官方文档或抓包说明的链接
+
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: 参与方式
+      options:
+        - label: 我愿意提交 PR 实现这个功能
+          required: false
+        - label: 我可以协助测试
+          required: false
