@@ -129,7 +129,9 @@ PR 清单：
 | `size/XS` … `size/XL` | 按 `additions + deletions` 自动计算 |
 | `wip` | Draft PR |
 
-规则定义在 `.github/workflows/pr-labeler.yml`，想调整映射直接改该文件里的常量即可。
+规则定义在 `.github/workflows/pr-labeler.yml`，想调整映射直接改该文件里的常量即可。该工作流已在真实 PR 上验证：`fix:` 标题 + Markdown 改动 + 1 行规模 → `bug` / `documentation` / `size/XS`。
+
+> **公开仓库注意**：GitHub 自 2026-12-02 起默认禁止公开仓库使用 `pull_request_target`。本仓库已通过仓库级 Actions event policy 精确放行 `pr-labeler.yml`（Settings → Actions → Policies），工作流才能运行。若你 fork 后看到该工作流 `startup_failure` 且 `0 jobs`，请同样配置策略；也可改用 `pull_request` 事件，但来自 fork 的 PR 令牌是只读的，将无法写入标签。
 
 ## 7. 安全与合规
 

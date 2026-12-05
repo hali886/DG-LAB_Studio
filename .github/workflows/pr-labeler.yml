@@ -6,6 +6,12 @@ name: PR 自动标签
 # 绝不执行 PR 分支的任意代码】，只通过 REST API 读取 PR 标题与改动文件列表做
 # 字符串匹配，因此不存在不可信代码执行或凭据泄露风险。请勿在此工作流中增加
 # 检出/构建/运行 PR 代码的步骤。
+#
+# 平台策略：GitHub 自 2026-12-02 起默认禁止公开仓库使用 pull_request_target。
+# 本仓库已创建仓库级 Actions event policy，精确放行本文件的该事件
+# （Settings → Actions → Policies；REST: POST /repos/{owner}/{repo}/actions/policies）。
+# fork 本仓库后若该工作流显示 startup_failure 且 0 jobs，请同样配置策略；
+# 或改用 pull_request 事件（但 fork PR 的 token 只读，将无法写入标签）。
 on:
   pull_request_target:
     types: [opened, edited, synchronize, reopened]
