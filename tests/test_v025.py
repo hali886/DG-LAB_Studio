@@ -199,11 +199,14 @@ def test_frontend_assets_contain_v025_ui():
     html = (root / "index.html").read_text(encoding="utf-8")
     js = (root / "app.js").read_text(encoding="utf-8")
     css = (root / "app.css").read_text(encoding="utf-8")
-    for needle in ("agent-shell", "settings-modal", "btn-ai-fetch-models",
+    for needle in ("agent-shell", "card-ai-settings", "btn-ai-fetch-models",
                    "ai-persona-prompt", "rule-editor-card", "rule-templates"):
         assert needle in html, f"index.html 缺少 {needle}"
-    for needle in ("openSettings", "fetchAIModels", "renderAIPersonas",
+    # 设置恢复为独立页面：不应再有弹窗 DOM
+    assert "settings-modal" not in html, "设置已恢复独立页面，不应存在 settings-modal 弹窗"
+    for needle in ("fetchAIModels", "renderAIPersonas",
                    "renderRuleActionParams", "loadAgentSessions"):
         assert needle in js, f"app.js 缺少 {needle}"
-    for needle in (".settings-dialog", ".agent-composer", ".rule-editor"):
+    assert "settings-modal" not in js, "app.js 不应再引用 settings-modal"
+    for needle in ("#card-ai-settings", ".agent-composer", ".rule-editor"):
         assert needle in css, f"app.css 缺少 {needle}"

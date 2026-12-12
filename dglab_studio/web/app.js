@@ -16,7 +16,6 @@ const state = {
   agentSessions: [], activeSessionId: '', aiHistoryRef: null,
   ruleTriggers: [], ruleActions: [], ruleTemplates: [], ruleOps: [],
   linkWaves: [], linkDevices: [], ruleEditingId: '',
-  settingsPanel: 'ai', settingsTab: 'agent',
 };
 
 /* ---------------- 基础工具 ---------------- */
@@ -91,10 +90,10 @@ function renderThemeControls() {
 
 /* ---------------- 导航 ---------------- */
 function setPage(name) {
-  // v0.2.5：设置改为覆盖式弹窗，保持当前页面（Agent）不变
-  if (name === 'settings') { openSettings(); return; }
   $$('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + name));
   $$('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.page === name));
+  // 设置恢复为独立页面：进入时刷新 AI / 更新渠道配置
+  if (name === 'settings') ok(() => Promise.all([loadAI(), loadUpdateInfo()]))();
   if (name === 'waveforms') drawCanvas();
   if (name === 'sync') ok(() => Promise.all([loadSync(), loadFire()]))();
   if (name === 'link') ok(() => Promise.all([loadDevices(), loadLinks()]))();
@@ -1143,33 +1142,14 @@ function renderAIPersonas(info) {
   if (sub) sub.textContent = `当前人设「${info?.persona_name || item?.name || '标准助手'}」· 输入指令即可控制设备`;
 }
 
-/* --- 设置弹窗 --- */
-function applySettingsView() {
-  const isAgent = state.settingsTab === 'agent';
-  $$('#settings-menu button').forEach(b =>
-    b.classList.toggle('active', b.dataset.panel === state.settingsPanel));
-  $$('#settings-tabs button').forEach(b =>
-    b.classList.toggle('active', b.dataset.tab === state.settingsTab));
-  $$('.settings-panel').forEach(p =>
-    p.classList.toggle('active', isAgent && p.dataset.panel === state.settingsPanel));
-  const ph = $('#settings-placeholder');
-  if (ph) {
-    ph.hidden = isAgent;
-    $('#settings-placeholder-title').textContent = state.settingsTab === 'voice' ? 'Voice' : 'Video';
-  }
-  const scroll = $('#settings-scroll'); if (scroll) scroll.scrollTop = 0;
+/* --- 设置页：跳转到设置页并滚动到 AI 卡片 --- */
+function openSettings() {
+  setPage('settings');
+  ok(() => {
+    const card = $('#card-ai-settings');
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  })();
 }
-function switchSettingsPanel(panel) { state.settingsPanel = panel; applySettingsView(); }
-function switchSettingsTab(tab) { state.settingsTab = tab; applySettingsView(); }
-function openSettings(panel) {
-  const modal = $('#settings-modal'); if (!modal) return;
-  modal.hidden = false;
-  if (panel) state.settingsPanel = panel;
-  state.settingsTab = 'agent';
-  applySettingsView();
-  ok(() => Promise.all([loadAI(), loadUpdateInfo()]))();
-}
-function closeSettings() { const m = $('#settings-modal'); if (m) m.hidden = true; }
 
 /* --- 可视化规则编辑器 --- */
 function renderRuleActionParams(values) {
@@ -1352,22 +1332,6 @@ function bindV025AI() {
     await loadAI(); toast('已恢复所选人设的默认 Prompt');
   });
 
-  $('#btn-open-settings').onclick = () => openSettings();
-  $('#btn-open-settings-page').onclick = () => openSettings();
-  $('#btn-settings-close').onclick = closeSettings;
-  $('#settings-modal').onclick = (e) => { if (e.target.id === 'settings-modal') closeSettings(); };
-  $('#settings-menu').onclick = (e) => {
-    const b = e.target.closest('button'); if (b) switchSettingsPanel(b.dataset.panel);
-  };
-  $('#settings-tabs').onclick = (e) => {
-    const b = e.target.closest('button'); if (b) switchSettingsTab(b.dataset.tab);
-  };
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSettings(); });
-  [['btn-settings-goto-wave', 'waveforms'], ['btn-settings-goto-sync', 'sync'],
-   ['btn-settings-goto-link', 'link'], ['btn-settings-goto-about', 'about']].forEach(([id, page]) => {
-    const el = $('#' + id); if (el) el.onclick = () => { closeSettings(); setPage(page); };
-  });
-
   $('#btn-agent-new').onclick = () => newAgentSession();
   $('#btn-agent-collapse').onclick = () => {
     const s = $('.agent-shell'); if (s) s.classList.toggle('collapsed');
@@ -1381,9 +1345,7 @@ function bindV025AI() {
 
 async function loadAgent() { await loadAI(); }
 async function loadV025() {
-  applySettingsView();
-  const v = $('#settings-version');
-  if (v && state.config?.version) v.textContent = state.config.version;
+  // 设置已恢复为独立页面，无需弹窗视图初始化
 }
 function bindV025() { bindV025AI(); }
 
